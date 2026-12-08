@@ -1,5 +1,5 @@
 import "server-only";
-import { isHostedDeployment, supabaseKeyFromEnv, supabaseUrlFromEnv } from "@/lib/deploy-config";
+import { isHostedDeployment, supabaseConfigProblem, supabaseKeyFromEnv, supabaseUrlFromEnv } from "@/lib/deploy-config";
 
 /** Central, server-only access to configuration. Never import this from client components. */
 export const env = {
@@ -16,7 +16,7 @@ export const env = {
 };
 
 export function isSupabaseConfigured() {
-  return Boolean(env.supabaseUrl && env.supabaseAnonKey);
+  return Boolean(env.supabaseUrl && env.supabaseAnonKey && !supabaseConfigProblem());
 }
 
 export function isAIConfigured() {

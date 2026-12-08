@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { LOCAL_AUTH_COOKIE, localAuthToken } from "@/lib/local-auth";
-import { isEmailAllowed, isHostedDeployment, supabaseKeyFromEnv, supabaseUrlFromEnv } from "@/lib/deploy-config";
+import { isEmailAllowed, isHostedDeployment, supabaseConfigProblem, supabaseKeyFromEnv, supabaseUrlFromEnv } from "@/lib/deploy-config";
 
 const PUBLIC_PATHS = ["/login", "/auth/callback", "/setup"];
 
@@ -14,6 +14,16 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   const url = supabaseUrlFromEnv();
   const key = supabaseKeyFromEnv();
+
+  if (supabaseConfigProblem()) {
+    // Settings were entered but look wrong: show what to fix instead of a cryptic error.
+    if (pathname.startsWith("/setup")) return NextResponse.next();
+    if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Supabase settings need fixing" }, { status: 503 });
+    const setup = request.nextUrl.clone();
+    setup.pathname = "/setup";
+    setup.search = "";
+    return NextResponse.redirect(setup);
+  }
 
   if (!url || !key) {
     // A hosted deployment can't keep data in local files: explain how to finish setup.
