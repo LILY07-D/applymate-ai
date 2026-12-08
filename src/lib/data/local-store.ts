@@ -74,8 +74,8 @@ function localCollection<K extends CollectionName>(dataDir: string, userId: stri
       const key = opts?.orderBy ?? ("created_at" as keyof T & string);
       const asc = opts?.ascending ?? false;
       out = [...out].sort((a, b) => {
-        const av = (a as Record<string, unknown>)[key] as string | number;
-        const bv = (b as Record<string, unknown>)[key] as string | number;
+        const av = (a as unknown as Record<string, unknown>)[key] as string | number;
+        const bv = (b as unknown as Record<string, unknown>)[key] as string | number;
         if (av === bv) return 0;
         return (av > bv ? 1 : -1) * (asc ? 1 : -1);
       });

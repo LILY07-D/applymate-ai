@@ -1,0 +1,189 @@
+"use server";
+import { z } from "zod";
+import { getStore } from "@/lib/data";
+import { computeMatch, createJob, deleteJob, reanalyseJob, recomputeAllMatches, updateJobFields } from "@/lib/services/jobs";
+import { fetchJobPage, UrlImportError } from "@/lib/jobs/fetch-url";
+import { greenhouseQuestions, searchAllSources, type DiscoveredJob, type SearchQuery } from "@/lib/jobs/sources";
+import { JobInput } from "@/lib/validation";
+import { fail, ok, type ActionResult } from "@/lib/action-result";
+import { env } from "@/lib/env";
+import { getPreferences } from "@/lib/services/preferences";
+import { getProfile } from "@/lib/services/profile";
+import { heuristicAnalyseJob } from "@/lib/ai/heuristics/job";
+import { scoreMatch } from "@/lib/matching/score";
+import { canonicalUrl, dedupeKey } from "@/lib/services/jobs";
+import type { JobAnalysis, JobSource, WorkMode } from "@/lib/types";
+
+function zodMsg(e: z.ZodError) {
+  return e.issues[0]?.message ?? "Invalid input";
+}
+
+export async function createJobAction(input: unknown): Promise<ActionResult> {
+  try {
+    const data = JobInput.parse(input);
+    const store = await getStore();
+    const { job, duplicateOf, aiError } = await createJob(store, {
+      description: data.description,
+      source: "manual",
+      hints: { title: data.title || undefined, company: data.company || undefined, location: data.location || undefined, application_url: data.application_url || undefined },
+    });
+    if (duplicateOf) return ok("This job is already saved — opening it.", { redirectTo: `/jobs/${job.id}` });
+    return ok("Job analysed.", { redirectTo: `/jobs/${job.id}`, warning: aiError ? `AI analysis failed, offline engine used: ${aiError}` : undefined });
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return fail(e);
+  }
+}
+
+export async function importJobUrlAction(url: string): Promise<ActionResult> {
+  try {
+    const page = await fetchJobPage(url);
+    const s = page.structured;
+    const store = await getStore();
+    const hints: Partial<JobAnalysis> = { application_url: page.url };
+    if (s?.title) hints.title = s.title;
+    if (s?.company) hints.company = s.company;
+    if (s?.location) hints.location = s.location;
+    if (s?.remote) hints.work_mode = "remote";
+    const { job, duplicateOf, aiError } = await createJob(store, { description: page.text, source: "url", source_url: page.url, posted_at: s?.datePosted ?? null, hints });
+    if (duplicateOf) return ok("This job is already saved — opening it.", { redirectTo: `/jobs/${job.id}` });
+    return ok("Job imported and analysed. Please check the extracted details.", { redirectTo: `/jobs/${job.id}`, warning: aiError ? `AI analysis failed, offline engine used: ${aiError}` : undefined });
+  } catch (e) {
+    if (e instanceof UrlImportError) return { ok: false, error: e.message };
+    return fail(e);
+  }
+}
+
+export async function reanalyseJobAction(jobId: string): Promise<ActionResult> {
+  try {
+    await reanalyseJob(await getStore(), jobId);
+    return ok("Job re-analysed and match updated.");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function rematchJobAction(jobId: string): Promise<ActionResult> {
+  try {
+    const m = await computeMatch(await getStore(), jobId);
+    if (!m) return { ok: false, error: "Upload your CV first to calculate a match." };
+    return ok(`Match recalculated: ${m.score}/100.`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function recomputeAllAction(): Promise<ActionResult> {
+  try {
+    const n = await recomputeAllMatches(await getStore());
+    return ok(`Recalculated ${n} match${n === 1 ? "" : "es"}.`);
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const JobEdit = z.object({
+  title: z.string().max(200), company: z.string().max(200), location: z.string().max(200),
+  work_mode: z.enum(["remote", "hybrid", "onsite", "unknown"]),
+  min_years_experience: z.number().min(0).max(40).nullable(),
+  required_skills: z.array(z.string().max(80)).max(80), preferred_skills: z.array(z.string().max(80)).max(80),
+  salary: z.string().max(120).nullable(), application_url: z.string().max(1000).nullable(),
+});
+
+export async function updateJobAction(jobId: string, input: unknown): Promise<ActionResult> {
+  try {
+    const data = JobEdit.parse(input);
+    await updateJobFields(await getStore(), jobId, data);
+    return ok("Job details saved and match recalculated.");
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return fail(e);
+  }
+}
+
+export async function deleteJobAction(jobId: string): Promise<ActionResult> {
+  try {
+    await deleteJob(await getStore(), jobId);
+    return ok("Job deleted.", { redirectTo: "/jobs" });
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ---------------- Discovery ---------------- */
+
+export interface DiscoveryResult extends DiscoveredJob {
+  estimated_score: number | null;
+  already_saved_job_id: string | null;
+  min_years: number | null;
+  skills: string[];
+}
+
+const SearchInput = z.object({
+  keywords: z.string().max(200).default(""),
+  location: z.string().max(100).default(""),
+  sources: z.array(z.enum(["greenhouse", "lever", "remotive", "arbeitnow"])).min(1, "Choose at least one source"),
+});
+
+export async function searchJobsAction(input: unknown): Promise<{ ok: true; results: DiscoveryResult[]; errors: { source: string; message: string }[] } | { ok: false; error: string }> {
+  try {
+    const q = SearchInput.parse(input);
+    const store = await getStore();
+    const [prefs, profile, saved] = await Promise.all([getPreferences(store), getProfile(store), store.collection("jobs").list()]);
+    const sources = q.sources.filter((s) => env.enablePublicJobFeeds || (s !== "remotive" && s !== "arbeitnow")) as JobSource[];
+    if (sources.includes("greenhouse") && prefs.greenhouse_boards.length === 0 && sources.length === 1) {
+      return { ok: false, error: "Add at least one Greenhouse board in Settings → Job sources." };
+    }
+    const query: SearchQuery = { keywords: q.keywords, location: q.location, greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies };
+    const { jobs, errors } = await searchAllSources(query, sources);
+    const results: DiscoveryResult[] = jobs.slice(0, 80).map((j) => {
+      const analysis = heuristicAnalyseJob(j.description, { title: j.title, company: j.company, location: j.location, work_mode: j.work_mode });
+      const dup = saved.find((s) => (s.external_id && s.external_id === j.external_id && s.source === j.source) || canonicalUrl(s.source_url) === canonicalUrl(j.url) || s.dedupe_key === dedupeKey(analysis));
+      return {
+        ...j,
+        description: j.description.slice(0, 1200),
+        estimated_score: profile ? scoreMatch(profile, analysis, prefs).score : null,
+        already_saved_job_id: dup?.id ?? null,
+        min_years: analysis.min_years_experience ?? null,
+        skills: analysis.required_skills.slice(0, 8),
+      };
+    });
+    results.sort((a, b) => (b.estimated_score ?? 0) - (a.estimated_score ?? 0));
+    return { ok: true, results, errors };
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return { ok: false, error: e instanceof Error ? e.message : "Search failed" };
+  }
+}
+
+const SaveDiscovered = z.object({
+  source: z.enum(["greenhouse", "lever", "remotive", "arbeitnow"]), external_id: z.string().max(200), url: z.url(),
+  title: z.string().max(300), company: z.string().max(200), location: z.string().max(200),
+  work_mode: z.enum(["remote", "hybrid", "onsite", "unknown"]), posted_at: z.string().nullable(),
+  keywords: z.string().max(200).default(""),
+});
+
+/** Save a discovered job: re-fetch its full description from the source and analyse it. */
+export async function saveDiscoveredJobAction(input: unknown): Promise<ActionResult> {
+  try {
+    const d = SaveDiscovered.parse(input);
+    const store = await getStore();
+    const prefs = await getPreferences(store);
+    const { jobs } = await searchAllSources(
+      { keywords: d.source === "remotive" ? d.title : "", greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies },
+      [d.source],
+    );
+    const full = jobs.find((j) => j.external_id === d.external_id);
+    if (!full) return { ok: false, error: "This posting is no longer available from the source." };
+    const form_questions = d.source === "greenhouse" ? await greenhouseQuestions(d.external_id).catch(() => []) : [];
+    const { job, duplicateOf } = await createJob(store, {
+      description: full.description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
+      hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: full.salary ?? undefined },
+      form_questions,
+    });
+    return ok(duplicateOf ? "Already saved." : "Saved and analysed.", { redirectTo: `/jobs/${job.id}` });
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return fail(e);
+  }
+}

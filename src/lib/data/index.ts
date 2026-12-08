@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { createLocalStore } from "./local-store";
 import { createSupabaseStore } from "./supabase-store";
@@ -16,6 +17,7 @@ export interface SessionUser {
 
 /** Returns the signed-in user, or null. In local mode there is a single implicit owner. */
 export async function getSessionUser(): Promise<SessionUser | null> {
+  await connection(); // always render per request: data is private and changes constantly
   if (!isSupabaseConfigured()) return { id: LOCAL_USER_ID, email: null, mode: "local" };
   const sb = await createSupabaseServerClient();
   const { data } = await sb.auth.getUser();
@@ -32,6 +34,7 @@ export async function getStore(): Promise<UserStore> {
 
 /** Store for the current user, or null when unauthenticated (route handlers return 401). */
 export async function tryGetStore(): Promise<UserStore | null> {
+  await connection();
   if (!isSupabaseConfigured()) return createLocalStore(env.dataDir, LOCAL_USER_ID);
   const sb = await createSupabaseServerClient();
   const { data } = await sb.auth.getUser();
