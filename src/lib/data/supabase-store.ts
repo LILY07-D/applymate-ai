@@ -12,7 +12,11 @@ const BUCKET = "resumes";
 function supabaseCollection<K extends CollectionName>(sb: SupabaseClient, userId: string, name: K): Collection<CollectionMap[K]> {
   type T = CollectionMap[K];
   const fail = (op: string, error: { message: string } | null) => {
-    if (error) throw new Error(`${name}.${op}: ${error.message}`);
+    if (!error) return;
+    const hint = /permission denied/i.test(error.message)
+      ? " (The database setup is incomplete: run the latest supabase/migrations SQL file again in the Supabase SQL Editor.)"
+      : "";
+    throw new Error(`${name}.${op}: ${error.message}${hint}`);
   };
   return {
     async list(opts) {

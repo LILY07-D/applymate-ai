@@ -1,7 +1,7 @@
 -- Verifies triggers, normalised child tables and Row Level Security isolation.
 \set ON_ERROR_STOP on
 insert into auth.users values ('11111111-1111-1111-1111-111111111111','a@example.com'), ('22222222-2222-2222-2222-222222222222','b@example.com');
-grant select, insert, update, delete on all tables in schema public to authenticated;
+-- public table grants come from the migration itself (applymate_secure_table)
 grant select, insert, update, delete on storage.objects to authenticated;
 
 set role authenticated;

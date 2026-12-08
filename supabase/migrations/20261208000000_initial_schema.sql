@@ -18,6 +18,11 @@ end $$;
 create or replace function public.applymate_secure_table(tbl text) returns void
 language plpgsql as $$
 begin
+  -- Supabase no longer exposes new public tables to the Data API automatically
+  -- (changelog 45329): grant explicitly. RLS below still limits rows to the owner.
+  -- anon gets nothing: every ApplyMate table requires a signed-in user.
+  execute format('revoke all on public.%I from anon', tbl);
+  execute format('grant select, insert, update, delete on public.%I to authenticated, service_role', tbl);
   execute format('alter table public.%I enable row level security', tbl);
   execute format('drop policy if exists "owner_all" on public.%I', tbl);
   execute format('create policy "owner_all" on public.%I for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid())', tbl);

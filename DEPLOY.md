@@ -98,6 +98,7 @@ If you change an environment variable in Vercel, go to **Deployments**, click th
 | "This email isn't allowed…" | The email you used doesn't match `ALLOWED_EMAILS` exactly. |
 | Confirmation link opens localhost or fails | Check Step 8: Site URL and Redirect URLs. |
 | "Email rate limit exceeded" | Supabase's free email sender allows only a few emails per hour. Wait, or in **Authentication → Sign In / Providers → Email** turn off "Confirm email" while you set up. |
+| "This page couldn't load" right after signing in, or "permission denied" in Vercel logs | The database is missing table permissions. Run `supabase/migrations/20261208000000_initial_schema.sql` again in the SQL Editor; it's safe to re-run. |
 | CV upload says the file is too large | Online uploads are limited to 4 MB. Save the CV as a smaller PDF or as DOCX. |
 
 ## Free plan notes
