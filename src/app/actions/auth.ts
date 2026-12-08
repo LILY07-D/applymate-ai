@@ -1,5 +1,6 @@
 "use server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { isEmailAllowed } from "@/lib/deploy-config";
 import { redirect } from "next/navigation";
 import { env, isSupabaseConfigured } from "@/lib/env";
 import { LOCAL_AUTH_COOKIE, localAuthToken } from "@/lib/local-auth";
@@ -21,10 +22,13 @@ export async function signInAction(_: ActionResult | null, form: FormData): Prom
       return ok(undefined, { redirectTo: safeNext(form.get("next")) });
     }
     const { email, password } = Creds.parse({ email: form.get("email"), password: form.get("password") });
+    if (!isEmailAllowed(email)) return { ok: false, error: "This email isn't allowed to use this ApplyMate workspace." };
     const sb = await createSupabaseServerClient();
     const mode = form.get("mode");
     if (mode === "signup") {
-      const { error } = await sb.auth.signUp({ email, password });
+      const h = await headers();
+      const origin = h.get("origin") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host")}`;
+      const { error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: `${origin}/auth/callback` } });
       if (error) return { ok: false, error: error.message };
       return ok("Account created. Check your inbox if email confirmation is enabled, then sign in.");
     }

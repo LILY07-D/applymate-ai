@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { LOCAL_AUTH_COOKIE, localAuthToken } from "@/lib/local-auth";
+import { isEmailAllowed, isHostedDeployment, supabaseKeyFromEnv, supabaseUrlFromEnv } from "@/lib/deploy-config";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback"];
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/setup"];
 
 /**
  * Optimistic auth gate + Supabase session refresh. Real authorisation is enforced
@@ -11,10 +12,18 @@ const PUBLIC_PATHS = ["/login", "/auth/callback"];
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = supabaseUrlFromEnv();
+  const key = supabaseKeyFromEnv();
 
   if (!url || !key) {
+    // A hosted deployment can't keep data in local files: explain how to finish setup.
+    if (isHostedDeployment() && !pathname.startsWith("/setup")) {
+      if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Supabase is not configured" }, { status: 503 });
+      const setup = request.nextUrl.clone();
+      setup.pathname = "/setup";
+      setup.search = "";
+      return NextResponse.redirect(setup);
+    }
     // Local mode: optional password protection.
     const pw = process.env.LOCAL_APP_PASSWORD;
     if (pw && !isPublic && request.cookies.get(LOCAL_AUTH_COOKIE)?.value !== localAuthToken(pw)) {
@@ -36,16 +45,17 @@ export async function proxy(request: NextRequest) {
   });
   const { data } = await supabase.auth.getUser();
   if (!data.user && !isPublic) return redirectToLogin(request);
+  if (data.user && !isEmailAllowed(data.user.email) && !isPublic) return redirectToLogin(request, "not-allowed");
   return response;
 }
 
-function redirectToLogin(request: NextRequest) {
+function redirectToLogin(request: NextRequest, error?: string) {
   if (request.nextUrl.pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
   const login = request.nextUrl.clone();
   login.pathname = "/login";
-  login.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;
+  login.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}${error ? `&error=${error}` : ""}`;
   return NextResponse.redirect(login);
 }
 

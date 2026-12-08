@@ -56,6 +56,10 @@ Use this if you want sign-in and your data in a cloud database instead of local 
 
 Every table is protected so each user can only see their own rows. The app only ever uses the anon key plus your login, never the service-role key.
 
+## Put it online for free
+
+Follow [DEPLOY.md](DEPLOY.md) for click-by-click steps covering Supabase and Vercel. It's free and no domain is needed. Set `ALLOWED_EMAILS` so only you can use your online copy.
+
 ## 4. Using the app
 
 | Page | What it does |
