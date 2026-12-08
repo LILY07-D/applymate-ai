@@ -22,6 +22,7 @@ describe("deployment config", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_x");
     expect(supabaseKeyFromEnv()).toBe("sb_publishable_x");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
     expect(supabaseKeyFromEnv()).toBe("anon");
   });
@@ -56,5 +57,18 @@ describe("supabaseConfigProblem", () => {
     expect(supabaseConfigProblem()).toMatch(/secret key/);
     set("abcdefgh.supabase.co", "sb_publishable_D6NAE0jNQ66j4VtaV9bNZg_9b9Hvmbq");
     expect(supabaseConfigProblem()).toMatch(/should look like/);
+  });
+});
+
+describe("two keys set", () => {
+  it("uses whichever key is valid and names the bad variable otherwise", async () => {
+    const { supabaseConfigProblem, supabaseKeyFromEnv } = await import("@/lib/deploy-config");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abcdefgh.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "sb_publishable_D6NAE0j…");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_D6NAE0jNQ66j4VtaV9bNZg_9b9Hvmbq");
+    expect(supabaseConfigProblem()).toBeNull();
+    expect(supabaseKeyFromEnv()).toBe("sb_publishable_D6NAE0jNQ66j4VtaV9bNZg_9b9Hvmbq");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "");
+    expect(supabaseConfigProblem()).toMatch(/^NEXT_PUBLIC_SUPABASE_ANON_KEY contains a "…" at position 23 of 23/);
   });
 });
