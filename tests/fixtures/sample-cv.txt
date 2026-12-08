@@ -1,0 +1,46 @@
+PRIYA SHARMA
+Senior Software Engineer
+priya.sharma@example.com | +91 98765 43210 | Bengaluru, India | linkedin.com/in/priya-sharma-dev
+
+PROFESSIONAL SUMMARY
+Software engineer with 6 years of experience building scalable web applications and APIs. Comfortable across the stack with a focus on TypeScript, React and Node.js, and a track record of improving performance and developer productivity.
+
+TECHNICAL SKILLS
+Languages: TypeScript, JavaScript, Python, SQL
+Frontend: React, Next.js, Redux, Tailwind CSS
+Backend: Node.js, Express, REST APIs, GraphQL
+Data & Cloud: PostgreSQL, MongoDB, Redis, AWS, Docker
+Testing: Jest, Cypress
+
+WORK EXPERIENCE
+Senior Software Engineer | Finlytics Pvt Ltd | Bengaluru
+Mar 2022 – Present
+• Led the rebuild of the customer dashboard in Next.js, cutting page load time by 45%
+• Designed GraphQL and REST APIs on Node.js serving 2 million requests per day
+• Mentored 4 engineers and introduced code review guidelines
+• Set up CI pipelines with GitHub Actions and Docker
+
+Software Engineer | CloudNest Technologies | Pune
+Jul 2018 – Feb 2022
+• Built React components for an analytics product used by 300 enterprise clients
+• Migrated a legacy MySQL reporting module to PostgreSQL, reducing query times by 60%
+• Wrote end-to-end tests with Cypress and unit tests with Jest
+
+EDUCATION
+B.Tech in Computer Science, Vellore Institute of Technology, 2014 – 2018, CGPA: 8.4/10
+
+PROJECTS
+ExpenseTrail – Open-source expense tracker built with React Native and Firebase
+• 2,000+ downloads on the Play Store
+DevMetrics: GitHub analytics dashboard using Next.js, PostgreSQL and Chart.js
+
+CERTIFICATIONS
+AWS Certified Developer – Associate
+MongoDB Certified Developer
+
+ACHIEVEMENTS
+Winner, Finlytics Hackathon 2023
+Speaker at ReactBangalore meetup 2022
+
+SOFT SKILLS
+Communication, Mentoring, Problem Solving, Stakeholder Management

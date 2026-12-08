@@ -121,6 +121,12 @@ export async function loadDemoData(store: UserStore) {
     const { job, duplicateOf } = await createJob(store, { description: d.description, hints: d.hints, source: "demo", is_demo: true });
     if (!duplicateOf) created.push(job.id);
   }
+  // Generate documents so demo applications look like real ones (offline engine or AI).
+  const { generateTailoredResume, generateCoverLetter } = await import("./documents");
+  for (const id of created.slice(0, 2)) {
+    await generateTailoredResume(store, id);
+    await generateCoverLetter(store, id, "professional");
+  }
   if (created[0]) {
     const { application } = await prepareApplication(store, created[0]);
     await setStatus(store, application.id, "matched", "Demo data");

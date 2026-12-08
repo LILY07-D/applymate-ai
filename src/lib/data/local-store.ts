@@ -13,23 +13,30 @@ import type { Collection, CollectionMap, CollectionName, FileStore, ListOptions,
 type DB = { [K in CollectionName]?: CollectionMap[K][] };
 
 let writeChain: Promise<unknown> = Promise.resolve();
-let cache: DB | null = null;
-let cacheDir: string | null = null;
+// Cache keyed by file mtime: Next.js may load this module in several bundles
+// (pages, route handlers, actions), so every read re-validates against the file.
+let cache: { dir: string; mtimeMs: number; db: DB } | null = null;
 
 function dbFile(dataDir: string) {
   return path.join(dataDir, "db.json");
 }
 
-async function readDB(dataDir: string): Promise<DB> {
-  if (cache && cacheDir === dataDir) return cache;
+async function loadFromDisk(dataDir: string): Promise<{ db: DB; mtimeMs: number }> {
   try {
+    const st = await fs.stat(dbFile(dataDir));
+    if (cache && cache.dir === dataDir && cache.mtimeMs === st.mtimeMs) return { db: cache.db, mtimeMs: st.mtimeMs };
     const raw = await fs.readFile(dbFile(dataDir), "utf8");
-    cache = JSON.parse(raw) as DB;
-  } catch {
-    cache = {};
+    const db = JSON.parse(raw) as DB;
+    cache = { dir: dataDir, mtimeMs: st.mtimeMs, db };
+    return { db, mtimeMs: st.mtimeMs };
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return { db: {}, mtimeMs: 0 };
+    throw e;
   }
-  cacheDir = dataDir;
-  return cache;
+}
+
+async function readDB(dataDir: string): Promise<DB> {
+  return (await loadFromDisk(dataDir)).db;
 }
 
 async function persist(dataDir: string, db: DB) {
@@ -37,15 +44,44 @@ async function persist(dataDir: string, db: DB) {
   const tmp = dbFile(dataDir) + "." + randomUUID() + ".tmp";
   await fs.writeFile(tmp, JSON.stringify(db, null, 2), "utf8");
   await fs.rename(tmp, dbFile(dataDir));
+  const st = await fs.stat(dbFile(dataDir));
+  cache = { dir: dataDir, mtimeMs: st.mtimeMs, db };
+}
+
+/** Cross-process lock (lock file) so concurrent writers never lose updates. */
+async function withLock<R>(dataDir: string, fn: () => Promise<R>): Promise<R> {
+  await fs.mkdir(dataDir, { recursive: true });
+  const lock = path.join(dataDir, "db.lock");
+  for (let i = 0; ; i++) {
+    try {
+      const h = await fs.open(lock, "wx");
+      await h.close();
+      break;
+    } catch {
+      // stale lock (crashed process) after ~10s
+      const st = await fs.stat(lock).catch(() => null);
+      if (st && Date.now() - st.mtimeMs > 10_000) await fs.rm(lock, { force: true });
+      if (i > 400) throw new Error("Local database is busy, please retry.");
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    await fs.rm(lock, { force: true });
+  }
 }
 
 function mutate<R>(dataDir: string, fn: (db: DB) => R): Promise<R> {
-  const run = writeChain.then(async () => {
-    const db = await readDB(dataDir);
-    const result = fn(db);
-    await persist(dataDir, db);
-    return result;
-  });
+  const run = writeChain.then(() =>
+    withLock(dataDir, async () => {
+      cache = null; // always mutate the latest state on disk
+      const { db } = await loadFromDisk(dataDir);
+      const result = fn(db);
+      await persist(dataDir, db);
+      return result;
+    }),
+  );
   writeChain = run.catch(() => undefined);
   return run;
 }
@@ -164,5 +200,4 @@ export function createLocalStore(dataDir: string, userId: string): UserStore {
 /** Test helper: drop the in-memory cache so a different data dir can be used. */
 export function __resetLocalCache() {
   cache = null;
-  cacheDir = null;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Download, Loader2, Mail, Save, FileText } from "lucide-react";
@@ -20,7 +20,13 @@ export function LetterPanel({ jobId, versions, selectedId, hasProfile }: { jobId
   const current = versions.find((v) => v.id === selectedId) ?? versions[0];
   const [tone, setTone] = useState<CoverLetter["tone"]>(current?.tone ?? "professional");
   const [body, setBody] = useState(current?.body ?? "");
-  useEffect(() => setBody(current?.body ?? ""), [current?.id, current?.body]);
+  const sourceKey = `${current?.id ?? ""}:${current?.body ?? ""}`;
+  const [syncedKey, setSyncedKey] = useState(sourceKey);
+  if (syncedKey !== sourceKey) {
+    // A different version was selected or the saved text changed: reset the editor.
+    setSyncedKey(sourceKey);
+    setBody(current?.body ?? "");
+  }
   const dirty = current && body !== current.body;
   const words = body.trim() ? body.trim().split(/\s+/).length : 0;
 

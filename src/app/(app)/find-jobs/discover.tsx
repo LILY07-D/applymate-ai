@@ -29,6 +29,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, defaultKeywords
   const [location, setLocation] = useState(defaultLocation);
   const [sources, setSources] = useState<Src[]>([...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled ? ["remotive" as const] : [])]);
   const [results, setResults] = useState<DiscoveryResult[] | null>(null);
+  const [searchedAt, setSearchedAt] = useState(0);
   const [errors, setErrors] = useState<{ source: string; message: string }[]>([]);
   const [pending, start] = useTransition();
   const [saving, setSaving] = useState<string | null>(null);
@@ -43,15 +44,16 @@ export function Discover({ boards, leverCompanies, feedsEnabled, defaultKeywords
   const filtered = useMemo(() => (results ?? []).filter((r) => {
     if (mode !== "any" && r.work_mode !== mode) return false;
     if (maxYears && r.min_years != null && r.min_years > Number(maxYears)) return false;
-    if (days !== "any" && r.posted_at && Date.now() - new Date(r.posted_at).getTime() > Number(days) * 86400000) return false;
+    if (days !== "any" && r.posted_at && searchedAt - new Date(r.posted_at).getTime() > Number(days) * 86400000) return false;
     if (skill && !`${r.skills.join(" ")} ${r.description}`.toLowerCase().includes(skill.toLowerCase())) return false;
     if (salaryOnly && !r.salary) return false;
     return true;
-  }), [results, mode, maxYears, days, skill, salaryOnly]);
+  }), [results, searchedAt, mode, maxYears, days, skill, salaryOnly]);
 
   const search = () => start(async () => {
     const res = await searchJobsAction({ keywords, location, sources });
     if (!res.ok) { toast.error(res.error); return; }
+    setSearchedAt(Date.now());
     setResults(res.results);
     setErrors(res.errors);
   });

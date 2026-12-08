@@ -18,7 +18,7 @@ type SectionKey =
 
 const SECTION_HEADERS: [SectionKey, RegExp][] = [
   ["summary", /^(professional\s+)?(summary|profile|about( me)?|objective|career objective|career summary|professional profile|overview)$/i],
-  ["skills", /^((technical|key|core|professional)\s+)?(skills|competencies|expertise|skills\s*(&|and)\s*(tools|technologies)|technologies|tech stack|tools)$/i],
+  ["skills", /^((technical|key|core|professional|soft|interpersonal|other|additional)\s+)?(skills|competencies|expertise|skills\s*(&|and)\s*(tools|technologies)|technologies|tech stack|tools)$/i],
   ["experience", /^((professional|work|relevant|employment)\s+)?(experience|history|employment)( history)?$|^career history$/i],
   ["education", /^(education|academic (background|qualifications?)|qualifications?|education\s*(&|and)\s*training)$/i],
   ["projects", /^((key|personal|academic|selected|notable)\s+)?projects$/i],

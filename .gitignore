@@ -45,3 +45,5 @@ next-env.d.ts
 /test-results
 /playwright-report
 !.env.example
+/.data-e2e
+/tsconfig.tsbuildinfo

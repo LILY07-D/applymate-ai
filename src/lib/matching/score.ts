@@ -151,6 +151,7 @@ export function scoreMatch(profile: CandidateProfileData, job: JobAnalysis & { d
   /* ---- Preferences ---- */
   const prefNotes: string[] = [];
   let prefScore = 70;
+  let prefsApplied = false;
   if (prefs) {
     let points = 0;
     let possible = 0;
@@ -179,8 +180,12 @@ export function scoreMatch(profile: CandidateProfileData, job: JobAnalysis & { d
     if (excluded.length) prefNotes.push(`Contains excluded keyword(s): ${excluded.join(", ")}.`);
     prefScore = possible ? round((points / possible) * 100) : 70;
     if (excluded.length) prefScore = round(prefScore - 30);
+    if (!possible && !excluded.length) prefNotes.length = 0;
+    prefsApplied = possible > 0 || excluded.length > 0;
   }
-  const prefExpl = prefs ? (prefNotes.length ? prefNotes.join(" ") : "Matches the job-search preferences you set.") : "Set preferences in Settings to include them in scoring.";
+  const prefExpl = !prefsApplied
+    ? "No applicable preferences set yet, so this is scored neutrally (70). Add them in Settings."
+    : prefNotes.length ? prefNotes.join(" ") : "Matches the job-search preferences you set.";
 
   const breakdown: MatchBreakdownItem[] = [
     { key: "skills", label: "Skills compatibility", score: skillsScore, weight: WEIGHTS.skills, explanation: skillsExpl },
