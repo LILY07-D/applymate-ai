@@ -41,7 +41,8 @@ export interface SearchQuery {
 export interface JobSourceAdapter {
   id: JobSource;
   label: string;
-  search(q: SearchQuery): Promise<DiscoveredJob[]>;
+  /** `log` collects plain-English notes shown to the user when a search returns nothing. */
+  search(q: SearchQuery, log?: string[]): Promise<DiscoveredJob[]>;
 }
 
 const UA = { "User-Agent": "ApplyMateAI/1.0 (personal job search assistant)", Accept: "application/json" };
@@ -202,19 +203,23 @@ export const arbeitnow: JobSourceAdapter = {
 
 interface JoobleJob { id: number | string; title: string; location: string; snippet: string; salary?: string; source?: string; type?: string; link: string; company?: string; updated?: string }
 
-async function joobleRequest(host: string, key: string, keywords: string, location: string): Promise<{ status: number; jobs: JoobleJob[] }> {
+async function joobleRequest(host: string, key: string, keywords: string, location: string, log?: string[]): Promise<{ status: number; jobs: JoobleJob[] }> {
   const body = JSON.stringify({ keywords, location, page: 1, ResultOnPage: 50 });
   const cacheKey = `jooble:${host}:${body}`;
   const hit = cache.get(cacheKey);
-  if (hit && Date.now() - hit.at < TTL) return { status: 200, jobs: hit.data as JoobleJob[] };
+  const label = `${host} · "${keywords}"${location ? ` in "${location}"` : " (any location)"}`;
+  if (hit && Date.now() - hit.at < TTL) { log?.push(`${label}: ${(hit.data as JoobleJob[]).length} jobs (cached)`); return { status: 200, jobs: hit.data as JoobleJob[] }; }
   const res = await fetch(`https://${host}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
   if (!res.ok) {
-    console.warn(`[jooble] ${host} returned HTTP ${res.status} for keywords="${keywords}" location="${location}"`);
+    const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").replace(key, "***").slice(0, 160);
+    console.warn(`[jooble] ${host} returned HTTP ${res.status} for keywords="${keywords}" location="${location}" ${detail}`);
+    log?.push(`${label}: HTTP ${res.status}${detail ? ` (${detail})` : ""}`);
     return { status: res.status, jobs: [] };
   }
   const data = (await res.json().catch(() => ({}))) as { jobs?: JoobleJob[]; totalCount?: number };
   const jobs = Array.isArray(data.jobs) ? data.jobs : [];
   console.info(`[jooble] ${host} keywords="${keywords}" location="${location}" -> ${jobs.length} jobs (total ${data.totalCount ?? "?"})`);
+  log?.push(`${label}: ${jobs.length} jobs${jobs.length === 0 && !Array.isArray(data.jobs) ? ` (unexpected reply: ${JSON.stringify(data).slice(0, 120)})` : ""}`);
   cache.set(cacheKey, { at: Date.now(), data: jobs });
   return { status: 200, jobs };
 }
@@ -222,7 +227,7 @@ async function joobleRequest(host: string, key: string, keywords: string, locati
 export const jooble: JobSourceAdapter = {
   id: "jooble",
   label: "Jooble",
-  async search(q) {
+  async search(q, log) {
     const key = process.env.JOOBLE_API_KEY?.trim();
     if (!key) throw new Error("Jooble key is not set (JOOBLE_API_KEY).");
     const host = (process.env.JOOBLE_HOST || "in.jooble.org").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -242,7 +247,7 @@ export const jooble: JobSourceAdapter = {
     let lastStatus = 200;
     let anyOk = false;
     for (const [h, k, l] of attempts.slice(0, 4)) {
-      const { status, jobs } = await joobleRequest(h, key, k, l);
+      const { status, jobs } = await joobleRequest(h, key, k, l, log);
       if (status === 403 || status === 401) { lastStatus = status; continue; }
       if (status === 429) throw new Error("Jooble's free daily limit is used up. It resets at 05:30 India time.");
       if (status !== 200) { lastStatus = status; continue; }
@@ -281,15 +286,19 @@ export interface SearchOutcome {
   errors: { source: string; message: string }[];
   /** Jobs returned by each source before de-duplication, e.g. { Jooble: 0 } */
   counts: Record<string, number>;
+  /** What each source was asked and answered (no keys), for the "no results" explanation. */
+  diagnostics: string[];
 }
 
 export async function searchAllSources(q: SearchQuery, sources: JobSource[]): Promise<SearchOutcome> {
   const errors: SearchOutcome["errors"] = [];
   const counts: SearchOutcome["counts"] = {};
+  const diagnostics: string[] = [];
   const results = await Promise.all(
     ADAPTERS.filter((a) => sources.includes(a.id)).map(async (a) => {
       try {
-        const found = await a.search(q);
+        const log: string[] = [];
+        const found = await a.search(q, log).finally(() => diagnostics.push(...log.map((l) => `${a.label}: ${l}`)));
         counts[a.label] = found.length;
         return found;
       } catch (e) {
@@ -307,5 +316,5 @@ export async function searchAllSources(q: SearchQuery, sources: JobSource[]): Pr
     seen.add(key);
     jobs.push(j);
   }
-  return { jobs, errors, counts };
+  return { jobs, errors, counts, diagnostics };
 }

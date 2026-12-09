@@ -125,7 +125,7 @@ const SearchInput = z.object({
   sources: z.array(z.enum(["greenhouse", "lever", "remotive", "arbeitnow", "jooble"])).min(1, "Choose at least one source"),
 });
 
-export async function searchJobsAction(input: unknown): Promise<{ ok: true; results: DiscoveryResult[]; errors: { source: string; message: string }[]; counts: Record<string, number> } | { ok: false; error: string }> {
+export async function searchJobsAction(input: unknown): Promise<{ ok: true; results: DiscoveryResult[]; errors: { source: string; message: string }[]; counts: Record<string, number>; diagnostics: string[] } | { ok: false; error: string }> {
   try {
     const q = SearchInput.parse(input);
     const store = await getStore();
@@ -136,7 +136,7 @@ export async function searchJobsAction(input: unknown): Promise<{ ok: true; resu
     }
     if (!q.keywords?.trim() && q.sources.some((s) => s !== "greenhouse" && s !== "lever")) return { ok: false, error: "Type a job title or keywords first." };
     const query: SearchQuery = { keywords: q.keywords, location: q.location, greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies };
-    const { jobs, errors, counts } = await searchAllSources(query, sources);
+    const { jobs, errors, counts, diagnostics } = await searchAllSources(query, sources);
     const results: DiscoveryResult[] = jobs.slice(0, 80).map((j) => {
       const analysis = heuristicAnalyseJob(j.description, { title: j.title, company: j.company, location: j.location, work_mode: j.work_mode });
       const dup = saved.find((s) => (s.external_id && s.external_id === j.external_id && s.source === j.source) || canonicalUrl(s.source_url) === canonicalUrl(j.url) || s.dedupe_key === dedupeKey(analysis));
@@ -150,7 +150,7 @@ export async function searchJobsAction(input: unknown): Promise<{ ok: true; resu
       };
     });
     results.sort((a, b) => (b.estimated_score ?? 0) - (a.estimated_score ?? 0));
-    return { ok: true, results, errors, counts };
+    return { ok: true, results, errors, counts, diagnostics };
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
     return { ok: false, error: e instanceof Error ? e.message : "Search failed" };

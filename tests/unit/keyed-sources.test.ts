@@ -84,3 +84,19 @@ describe("Jooble fallbacks", () => {
     await expect(jooble.search({ keywords: "key-test" })).rejects.toThrow(/rejected the key/);
   });
 });
+
+describe("search diagnostics", () => {
+  it("explains what Jooble answered, without the key", async () => {
+    vi.stubEnv("JOOBLE_API_KEY", "secretkey77"); vi.stubEnv("JOOBLE_HOST", "");
+    vi.stubGlobal("fetch", vi.fn(async () => json({ totalCount: 0, jobs: [] })));
+    const { searchAllSources } = await import("@/lib/jobs/sources");
+    const out = await searchAllSources({ keywords: "diag-test", location: "Pune" }, ["jooble"]);
+    expect(out.jobs).toHaveLength(0);
+    expect(out.diagnostics[0]).toMatch(/^Jooble: in\.jooble\.org · "diag-test" in "Pune": 0 jobs/);
+    expect(out.diagnostics.join(" ")).not.toMatch(/secretkey77/);
+  });
+  it("suggests searches from the CV", async () => {
+    const { searchSuggestions } = await import("@/lib/jobs/search-defaults");
+    expect(searchSuggestions({ experience: [{ title: "Zoho Developer" } as never, { title: "zoho developer" } as never], technical_skills: ["Deluge", "Zoho CRM"] })).toEqual(["Zoho Developer", "Deluge", "Zoho CRM"]);
+  });
+});

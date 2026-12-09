@@ -33,3 +33,17 @@ export function externalSearchLinks(keywords: string, location: string) {
     { label: "Indeed", url: `https://in.indeed.com/jobs?q=${q(kw)}${loc ? `&l=${q(loc)}` : ""}` },
   ];
 }
+
+/** Short search ideas from the CV: recent job titles first, then key skills. */
+export function searchSuggestions(profile: Pick<CandidateProfile, "experience" | "technical_skills"> | null, max = 6): string[] {
+  if (!profile) return [];
+  const titles = (profile.experience ?? []).map((e) => e.title?.trim()).filter(Boolean) as string[];
+  const skills = (profile.technical_skills ?? []).slice(0, 4);
+  const out: string[] = [];
+  for (const t of [...titles, ...skills]) {
+    const v = t.replace(/\s+/g, " ").slice(0, 60);
+    if (v && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+}

@@ -26,7 +26,7 @@ const SOURCES: { id: Src; label: string; hint: string }[] = [
   { id: "arbeitnow", label: "Arbeitnow", hint: "Europe-focused, public API" },
 ];
 
-export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { jooble: boolean }; defaultKeywords: string; defaultLocation: string }) {
+export function Discover({ boards, leverCompanies, feedsEnabled, keyed, suggestions = [], defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { jooble: boolean }; suggestions?: string[]; defaultKeywords: string; defaultLocation: string }) {
   const [keywords, setKeywords] = useState(defaultKeywords);
   const [location, setLocation] = useState(defaultLocation);
   const [sources, setSources] = useState<Src[]>([...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled && !keyed.jooble ? ["remotive" as const] : [])]);
@@ -34,6 +34,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
   const [searchedAt, setSearchedAt] = useState(0);
   const [errors, setErrors] = useState<{ source: string; message: string }[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const [pending, start] = useTransition();
   const [saving, setSaving] = useState<string | null>(null);
   const router = useRouter();
@@ -61,6 +62,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
     setResults(res.results);
     setErrors(res.errors);
     setCounts(res.counts);
+    setDiagnostics(res.diagnostics);
   });
 
   return (
@@ -70,6 +72,14 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
         <div className="space-y-1.5"><Label htmlFor="loc">Location</Label><Input id="loc" value={location} onChange={(e) => setLocation(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. Bengaluru, India, Remote" /></div>
         <Button variant="brand" onClick={search} disabled={pending || sources.length === 0}>{pending ? <Loader2 className="animate-spin" /> : <Search />} Search</Button>
       </div>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">From your CV:</span>
+          {suggestions.map((s) => (
+            <button key={s} type="button" onClick={() => setKeywords(s)} className={`cursor-pointer rounded-full border px-2.5 py-1 hover:border-primary hover:text-primary ${keywords === s ? "border-primary bg-primary/5 text-primary" : ""}`}>{s}</button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         {SOURCES.map((s) => {
           const disabled = (s.id === "jooble" && !keyed.jooble) || (s.id === "greenhouse" && !boards.length) || (s.id === "lever" && !leverCompanies.length) || ((s.id === "remotive" || s.id === "arbeitnow") && !feedsEnabled);
@@ -113,7 +123,15 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
       {results === null ? (
         <EmptyState icon={Search} title="Search permitted job sources" description="Results come from official public job APIs. Estimated scores use the offline engine; saving a job runs the full analysis." />
       ) : filtered.length === 0 ? (
-        <EmptyState icon={Search} title="No jobs found" description={`${Object.entries(counts).map(([s, n]) => `${s}: ${n} jobs`).join(" · ") || "No source answered"}. Try a shorter job title (e.g. "Zoho"), a wider location such as "India", or use the Google Jobs / Naukri links above.`} />
+        <div className="space-y-3">
+          <EmptyState icon={Search} title="No jobs found" description={`${Object.entries(counts).map(([s, n]) => `${s}: ${n} jobs`).join(" · ") || "No source answered"}. Try a shorter job title (e.g. "Zoho"), a wider location such as "India", or use the Google Jobs / Naukri links above.`} />
+          {diagnostics.length > 0 && (
+            <details className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground" open>
+              <summary className="cursor-pointer font-medium text-foreground">What each source answered</summary>
+              <ul className="mt-2 space-y-1 font-mono" data-testid="search-diagnostics">{diagnostics.map((d, i) => <li key={i}>{d}</li>)}</ul>
+            </details>
+          )}
+        </div>
       ) : (
         <ul className="space-y-3">
           <li className="text-xs text-muted-foreground">{filtered.length} of {results.length} result(s), sorted by estimated match · duplicates across sources removed</li>
