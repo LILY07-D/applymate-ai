@@ -146,9 +146,12 @@ export function ApplicationReview({ app, answers, resumes, letters, autofillHref
               <div className="space-y-3">
                 <Alert variant="success"><CheckCircle2 /><span>Approved. Now submit it yourself on the employer&apos;s site.</span></Alert>
                 {jobUrl && <Button asChild className="w-full" variant="outline"><a href={jobUrl} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open application page</a></Button>}
+                <div className="rounded-lg border border-violet-200 bg-violet-50/50 p-3 text-xs text-muted-foreground" data-testid="extension-hint">
+                  <p><b className="text-foreground">Fill the form with the ApplyMate extension:</b> click the extension icon here and choose <b>Load from this ApplyMate page</b>. Then open the job&apos;s form and click <b>Fill this form</b>. It fills your details, attaches your CV and letter, and leaves Submit to you. <a href="/settings#extension" className="font-medium text-primary underline">Get the extension</a></p>
+                </div>
                 {autofillHref && (
                   <div className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-                    <p className="mb-2"><b className="text-foreground">Optional autofill:</b> drag this button to your bookmarks bar. On the application page, click it to fill matching empty fields with your approved answers. It never submits and can&apos;t attach files.</p>
+                    <p className="mb-2"><b className="text-foreground">No extension? Bookmark autofill:</b> drag this button to your bookmarks bar. On the application page, click it to fill matching empty fields with your approved answers. It never submits and can&apos;t attach files.</p>
                     <Bookmarklet href={autofillHref} />
                   </div>
                 )}

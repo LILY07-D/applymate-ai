@@ -43,6 +43,22 @@ export default async function SettingsPage() {
           <Status ok label={`Upload limit: ${env.maxUploadMb} MB`} detail="PDF, DOCX and TXT only; file contents are verified, not just the extension." />
         </CardContent>
       </Card>
+      <Card id="extension">
+        <CardHeader>
+          <CardTitle>Browser extension (Chrome or Edge)</CardTitle>
+          <CardDescription>Fills job application forms with your approved answers and attaches your tailored CV and cover letter. It never presses Submit, and it stays switched off on LinkedIn, Naukri and Indeed.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <a href="/applymate-extension.zip" download className="inline-flex h-9 items-center gap-2 rounded-lg bg-gradient-to-r from-[#3b5bfd] to-[#8b3dff] px-4 font-medium text-white" data-testid="download-extension">Download extension (.zip)</a>
+          <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+            <li>Unzip the downloaded file (right-click → <b>Extract All</b>). Keep the folder somewhere safe, for example Documents.</li>
+            <li>In Chrome, open <code>chrome://extensions</code> (in Edge: <code>edge://extensions</code>).</li>
+            <li>Turn on <b>Developer mode</b> (top right), click <b>Load unpacked</b>, and choose the unzipped folder.</li>
+            <li>Click the puzzle-piece icon in the toolbar and pin <b>ApplyMate</b>.</li>
+          </ol>
+          <p className="text-muted-foreground">To use it: approve an application, click the ApplyMate icon → <b>Load from this ApplyMate page</b>, open the job&apos;s form → <b>Fill this form</b>, check the purple-highlighted fields, then submit yourself. Your data stays in this browser only.</p>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>Demo data</CardTitle>

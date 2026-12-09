@@ -1,0 +1,13 @@
+body { width: 320px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #0f1b3d; }
+header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+header small { display: block; color: #64748b; }
+.logo { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #3b5bfd, #8b3dff); color: #fff; font-weight: 700; }
+.card { border: 1px solid #e6e9f2; border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #f8f9ff; }
+.card .muted { color: #64748b; }
+button { width: 100%; padding: 9px 12px; margin-bottom: 8px; border: 0; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; background: linear-gradient(90deg, #3b5bfd, #8b3dff); color: #fff; }
+button.secondary { background: #fff; color: #0f1b3d; border: 1px solid #e6e9f2; font-weight: 500; }
+button:disabled { opacity: .5; cursor: default; }
+#status { min-height: 18px; margin: 6px 0; }
+#status.error { color: #b91c1c; }
+#status.ok { color: #047857; }
+footer { color: #64748b; font-size: 11px; border-top: 1px solid #e6e9f2; padding-top: 8px; }

@@ -28,6 +28,9 @@ test("every sidebar page loads without errors", async ({ page }) => {
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
   expect(errors).toEqual([]);
+  const zip = await page.request.get("/applymate-extension.zip");
+  expect(zip.status()).toBe(200);
+  expect((await zip.body()).subarray(0, 2).toString()).toBe("PK");
 });
 
 test("upload CV → analyse job → tailor → letter → review → approve → confirm", async ({ page }) => {
@@ -75,9 +78,23 @@ test("upload CV → analyse job → tailor → letter → review → approve →
     await page.waitForTimeout(300);
   }
   await expect(page.getByTestId("approve-application")).toBeEnabled();
+  // Before approval the extension package is not on the page.
+  await expect(page.locator("#applymate-extension-package")).toHaveCount(0);
+  await page.addScriptTag({ path: "extension/reader.js" });
+  expect(await page.evaluate(() => (window as unknown as { __applymateRead: () => Promise<{ error?: string }> }).__applymateRead())).toMatchObject({ error: /Approve this application first/ });
   await page.getByTestId("approve-application").click();
   await expect(page.getByText(/Approved\. Now submit it yourself/)).toBeVisible();
   await expect(page.getByText("ApplyMate Autofill")).toBeVisible();
+
+  // The extension can load the approved package, including the CV as a real PDF.
+  await page.reload();
+  await page.addScriptTag({ path: "extension/reader.js" });
+  const loaded = await page.evaluate(() => (window as unknown as { __applymateRead: () => Promise<{ pkg?: { fields: Record<string, string>; files: { resume?: { base64: string; name: string }; cover_letter?: { base64: string } } } }> }).__applymateRead());
+  expect(loaded.pkg?.fields.first_name).toBe("Priya");
+  expect(loaded.pkg?.fields.email).toMatch(/@/);
+  expect(loaded.pkg?.files.resume?.base64.startsWith("JVBER")).toBe(true); // "%PDF"
+  expect(loaded.pkg?.files.resume?.name).toMatch(/Orbit Payments\.pdf$/);
+  expect(loaded.pkg?.files.cover_letter?.base64.startsWith("JVBER")).toBe(true);
 
   await page.getByTestId("mark-submitted").click();
   const markBtn = page.getByRole("button", { name: "Mark as applied" });
@@ -105,6 +122,53 @@ test("one click: get ready to apply prepares CV, letter and answers", async ({ p
   await expect(page.getByTestId("approve-application")).toBeVisible();
   await expect(page.getByLabel("CV version")).not.toHaveValue("");
   await expect(page.getByLabel("Cover letter version")).not.toHaveValue("");
+});
+
+const FORM = `<form id="f" onsubmit="window.__submitted = true; return false;">
+  <label for="fn">First name *</label><input id="fn" name="first_name">
+  <label for="ln">Last name</label><input id="ln" name="last_name">
+  <label>Email address <input type="email" name="email"></label>
+  <div><label>Phone</label><input type="tel" name="phone" value="+91 11111 11111"></div>
+  <div><label for="li">LinkedIn Profile</label><input id="li" name="urls[LinkedIn]"></div>
+  <div><label for="q1">Why are you interested in this role at our company?</label><textarea id="q1"></textarea></div>
+  <div><label for="cl">Cover letter</label><textarea id="cl"></textarea></div>
+  <div><label for="cv">Resume/CV</label><input type="file" id="cv"></div>
+  <div><label for="clf">Cover Letter (file)</label><input type="file" id="clf"></div>
+  <input type="password" name="pw">
+  <button type="submit">Submit application</button>
+</form>`;
+const PKG = {
+  fields: { first_name: "Priya", last_name: "Sharma", email: "priya@example.com", phone: "+91 98765 43210", linkedin: "https://linkedin.com/in/priya", cover_letter: "Dear Hiring Manager, ..." },
+  answers: [{ question: "Why are you interested in this role?", answer: "Because it matches my React work." }],
+  files: { resume: { name: "Priya - CV.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4 test").toString("base64") }, cover_letter: { name: "Letter.pdf", type: "application/pdf", base64: Buffer.from("%PDF-1.4 letter").toString("base64") } },
+};
+
+test("extension filler fills approved values, attaches files and never submits", async ({ page }) => {
+  await page.route("https://careers.example-ats.com/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><html><body>${FORM}</body></html>` }));
+  await page.goto("https://careers.example-ats.com/acme/apply");
+  await page.addScriptTag({ path: "extension/filler.js" });
+  const r = await page.evaluate((pkg) => (window as unknown as { __applymateFill: (p: unknown) => { filled: number; attached: string[]; skipped: number } }).__applymateFill(pkg), PKG);
+  expect(r.attached).toEqual(["CV", "cover letter"]);
+  await expect(page.locator("#fn")).toHaveValue("Priya");
+  await expect(page.locator("#ln")).toHaveValue("Sharma");
+  await expect(page.locator('input[name="email"]')).toHaveValue("priya@example.com");
+  await expect(page.locator('input[name="phone"]')).toHaveValue("+91 11111 11111"); // already filled: untouched
+  await expect(page.locator("#li")).toHaveValue("https://linkedin.com/in/priya");
+  await expect(page.locator("#q1")).toHaveValue("Because it matches my React work.");
+  await expect(page.locator("#cl")).toHaveValue(/Dear Hiring Manager/);
+  await expect(page.locator('input[name="pw"]')).toHaveValue("");
+  expect(await page.evaluate(() => (document.getElementById("cv") as HTMLInputElement).files?.[0]?.name)).toBe("Priya - CV.pdf");
+  expect(await page.evaluate(() => (document.getElementById("clf") as HTMLInputElement).files?.[0]?.name)).toBe("Letter.pdf");
+  expect(await page.evaluate(() => (window as unknown as { __submitted?: boolean }).__submitted)).toBeUndefined();
+});
+
+test("extension filler is switched off on LinkedIn and Naukri", async ({ page }) => {
+  await page.route("https://www.linkedin.com/**", (r) => r.fulfill({ contentType: "text/html", body: `<!doctype html><html><body>${FORM}</body></html>` }));
+  await page.goto("https://www.linkedin.com/jobs/apply/123");
+  await page.addScriptTag({ path: "extension/filler.js" });
+  const r = await page.evaluate((pkg) => (window as unknown as { __applymateFill: (p: unknown) => { blocked?: boolean; filled: number } }).__applymateFill(pkg), PKG);
+  expect(r).toMatchObject({ blocked: true, filled: 0 });
+  await expect(page.locator("#fn")).toHaveValue("");
 });
 
 test("rejects unsupported files and shows helpful errors", async ({ page }) => {

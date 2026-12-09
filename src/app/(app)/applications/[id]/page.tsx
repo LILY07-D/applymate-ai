@@ -9,6 +9,7 @@ import { getStore } from "@/lib/data";
 import { getMatch } from "@/lib/services/jobs";
 import { getProfile } from "@/lib/services/profile";
 import { buildAutofillScript } from "@/lib/autofill";
+import { buildExtensionPackage, packageJson } from "@/lib/extension-package";
 import { prepareApplicationAction } from "@/app/actions/applications";
 import { ApplicationReview } from "./review";
 import { StatusCard } from "./status-card";
@@ -37,8 +38,11 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       ])
     : null;
 
+  const extPkg = buildExtensionPackage(app, job, answers, profile, resumes.find((r) => r.id === app.tailored_resume_id), letter);
+
   return (
     <div>
+      {extPkg && <script type="application/json" id="applymate-extension-package" dangerouslySetInnerHTML={{ __html: packageJson(extPkg) }} />}
       <Link href="/applications" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" /> Applications</Link>
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>

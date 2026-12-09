@@ -97,6 +97,10 @@ The job page explains every part and lists matched and missing skills.
 
 ### Filling application forms
 
+**Recommended: the ApplyMate browser extension** (Settings → Browser extension). On an approved application, click the extension icon and choose **Load from this ApplyMate page**. Then open the job's form and click **Fill this form**. It fills your details and approved answers, **attaches your tailored CV and cover letter**, and highlights everything in purple. It never presses Submit, and it is switched off on LinkedIn, Naukri and Indeed. The source is in `extension/`, and `npm run build:extension` creates the zip.
+
+**Without the extension:**
+
 On a prepared application, ApplyMate gives you a **bookmarklet** (a browser button). On the employer's form, click it to fill your name, email, phone, links and approved answers. It **only fills fields**. It never clicks submit, never solves CAPTCHAs, and can't attach files (browsers don't allow that), so upload your downloaded CV yourself.
 
 LinkedIn, Indeed and Naukri are intentionally **not** scraped or automated, because their terms don't allow it. You can still paste a job from them as text or by URL.

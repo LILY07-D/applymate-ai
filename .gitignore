@@ -47,3 +47,4 @@ next-env.d.ts
 !.env.example
 /.data-e2e
 /tsconfig.tsbuildinfo
+/public/applymate-extension.zip
