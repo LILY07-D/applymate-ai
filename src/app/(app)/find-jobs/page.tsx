@@ -9,6 +9,7 @@ import { getPreferences } from "@/lib/services/preferences";
 import { getProfile } from "@/lib/services/profile";
 import { env } from "@/lib/env";
 import { keyedSourcesConfigured } from "@/lib/jobs/sources";
+import { defaultSearchTerms } from "@/lib/jobs/search-defaults";
 import { PasteJobForm, UrlJobForm } from "./job-forms";
 import { Discover } from "./discover";
 
@@ -43,7 +44,7 @@ export default async function FindJobsPage({ searchParams }: { searchParams: Pro
               <CardDescription className="flex items-center gap-1.5"><ShieldCheck className="size-3.5" /> Only official, public job APIs. LinkedIn, Naukri and Indeed don&apos;t offer a permitted API for this, so they aren&apos;t scraped.</CardDescription>
             </CardHeader>
             <CardContent>
-              <Discover boards={prefs.greenhouse_boards} leverCompanies={prefs.lever_companies} feedsEnabled={env.enablePublicJobFeeds} keyed={keyedSourcesConfigured()} defaultKeywords={prefs.preferred_titles[0] ?? ""} defaultLocation={prefs.preferred_locations[0] ?? ""} />
+              <Discover boards={prefs.greenhouse_boards} leverCompanies={prefs.lever_companies} feedsEnabled={env.enablePublicJobFeeds} keyed={keyedSourcesConfigured()} defaultKeywords={defaultSearchTerms(prefs, profile).keywords} defaultLocation={defaultSearchTerms(prefs, profile).location} />
             </CardContent>
           </Card>
         </TabsContent>

@@ -264,7 +264,12 @@ export const jooble: JobSourceAdapter = {
     let data: { jobs?: JoobleJob[] };
     if (hit && Date.now() - hit.at < TTL) data = hit.data as { jobs?: JoobleJob[] };
     else {
-      const res = await fetch(`https://${host}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
+      if (!q.keywords?.trim()) throw new Error("Jooble needs a job title or keywords.");
+      const post = (h: string) => fetch(`https://${h}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
+      let res = await post(host);
+      // Keys are issued per country site; if the country host rejects the request, try the main host once.
+      if ((res.status === 400 || res.status === 404) && host !== "jooble.org") res = await post("jooble.org");
+      if (res.status === 400) throw new Error("Jooble couldn't read the search (HTTP 400). Check JOOBLE_API_KEY was pasted exactly as emailed, with no spaces.");
       if (res.status === 403) throw new Error("Jooble rejected the key. Check JOOBLE_API_KEY (keys are tied to one country site).");
       if (res.status === 429) throw new Error("Jooble's free daily limit (100 searches) is used up. It resets at 05:30 India time.");
       if (!res.ok) throw new Error(`Jooble is unavailable (HTTP ${res.status}).`);

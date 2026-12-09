@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { handleResult } from "@/components/shared/action-button";
 import { saveDiscoveredJobAction, searchJobsAction, type DiscoveryResult } from "@/app/actions/jobs";
 import { timeAgo } from "@/lib/utils";
+import { externalSearchLinks } from "@/lib/jobs/search-defaults";
 
 type Src = "greenhouse" | "lever" | "remotive" | "arbeitnow" | "adzuna" | "jooble";
 const SOURCES: { id: Src; label: string; hint: string }[] = [
@@ -29,7 +30,7 @@ const SOURCES: { id: Src; label: string; hint: string }[] = [
 export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { adzuna: boolean; jooble: boolean }; defaultKeywords: string; defaultLocation: string }) {
   const [keywords, setKeywords] = useState(defaultKeywords);
   const [location, setLocation] = useState(defaultLocation);
-  const [sources, setSources] = useState<Src[]>([...(keyed.adzuna ? ["adzuna" as const] : []), ...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled ? ["remotive" as const] : [])]);
+  const [sources, setSources] = useState<Src[]>([...(keyed.adzuna ? ["adzuna" as const] : []), ...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled && !keyed.adzuna && !keyed.jooble ? ["remotive" as const] : [])]);
   const [results, setResults] = useState<DiscoveryResult[] | null>(null);
   const [searchedAt, setSearchedAt] = useState(0);
   const [errors, setErrors] = useState<{ source: string; message: string }[]>([]);
@@ -53,6 +54,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
   }), [results, searchedAt, mode, maxYears, days, skill, salaryOnly]);
 
   const search = () => start(async () => {
+    if (!keywords.trim() && sources.some((s) => s !== "greenhouse" && s !== "lever")) { toast.error("Type a job title or keywords first, e.g. Zoho developer."); return; }
     const res = await searchJobsAction({ keywords, location, sources });
     if (!res.ok) { toast.error(res.error); return; }
     setSearchedAt(Date.now());
@@ -63,8 +65,8 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
   return (
     <div className="space-y-5">
       <div className="grid gap-4 md:grid-cols-[1fr_220px_auto] md:items-end">
-        <div className="space-y-1.5"><Label htmlFor="kw">Job title or keywords</Label><Input id="kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. frontend react" /></div>
-        <div className="space-y-1.5"><Label htmlFor="loc">Location</Label><Input id="loc" value={location} onChange={(e) => setLocation(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. Remote, Berlin" /></div>
+        <div className="space-y-1.5"><Label htmlFor="kw">Job title or keywords</Label><Input id="kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. Zoho developer" /></div>
+        <div className="space-y-1.5"><Label htmlFor="loc">Location</Label><Input id="loc" value={location} onChange={(e) => setLocation(e.target.value)} onKeyDown={(e) => e.key === "Enter" && search()} placeholder="e.g. Bengaluru, India, Remote" /></div>
         <Button variant="brand" onClick={search} disabled={pending || sources.length === 0}>{pending ? <Loader2 className="animate-spin" /> : <Search />} Search</Button>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -82,6 +84,15 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
         })}
         <Link href="/settings" className="self-center text-xs text-primary hover:underline">Manage sources</Link>
       </div>
+      {externalSearchLinks(keywords, location).length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>Also search this on:</span>
+          {externalSearchLinks(keywords, location).map((l) => (
+            <a key={l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">{l.label} <ExternalLink className="size-3" /></a>
+          ))}
+          <span>then paste a job you like on the &quot;Paste description&quot; tab.</span>
+        </p>
+      )}
       {!keyed.adzuna && !keyed.jooble && (
         <p className="text-xs text-muted-foreground">For jobs in India, add a free Adzuna or Jooble API key. The steps are in DEPLOY.md under &quot;Job sources&quot;.</p>
       )}

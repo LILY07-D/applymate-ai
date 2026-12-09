@@ -134,6 +134,7 @@ export async function searchJobsAction(input: unknown): Promise<{ ok: true; resu
     if (sources.includes("greenhouse") && prefs.greenhouse_boards.length === 0 && sources.length === 1) {
       return { ok: false, error: "Add at least one Greenhouse board in Settings → Job sources." };
     }
+    if (!q.keywords?.trim() && q.sources.some((s) => s !== "greenhouse" && s !== "lever")) return { ok: false, error: "Type a job title or keywords first." };
     const query: SearchQuery = { keywords: q.keywords, location: q.location, greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies };
     const { jobs, errors } = await searchAllSources(query, sources);
     const results: DiscoveryResult[] = jobs.slice(0, 80).map((j) => {

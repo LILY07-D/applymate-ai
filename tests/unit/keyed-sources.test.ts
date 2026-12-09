@@ -72,3 +72,28 @@ describe("location and keyword filtering for public feeds", () => {
     expect(await remotive.search({ keywords: "zoho-unique", location: "Bengaluru" })).toHaveLength(1);
   });
 });
+
+describe("search defaults and external links", () => {
+  it("derives keywords and city from preferences, then the CV", async () => {
+    const { defaultSearchTerms } = await import("@/lib/jobs/search-defaults");
+    expect(defaultSearchTerms({ preferred_titles: [], preferred_locations: [] }, { headline: "Zoho Developer | CRM", location: "Bengaluru, India", experience: [] })).toEqual({ keywords: "Zoho Developer", location: "Bengaluru" });
+    expect(defaultSearchTerms({ preferred_titles: ["Zoho Consultant"], preferred_locations: ["Remote"] }, null)).toEqual({ keywords: "Zoho Consultant", location: "Remote" });
+  });
+  it("builds browser links only (no fetching)", async () => {
+    const { externalSearchLinks } = await import("@/lib/jobs/search-defaults");
+    const links = externalSearchLinks("Zoho developer", "Bengaluru");
+    expect(links.map((l) => l.label)).toEqual(["Google Jobs", "LinkedIn", "Naukri", "Indeed"]);
+    expect(links[2].url).toBe("https://www.naukri.com/zoho-developer-jobs-in-bengaluru");
+    expect(externalSearchLinks("", "x")).toEqual([]);
+  });
+});
+
+describe("Jooble retries the main host on 400", () => {
+  it("falls back to jooble.org", async () => {
+    vi.stubEnv("JOOBLE_API_KEY", "jk4"); vi.stubEnv("JOOBLE_HOST", "");
+    const fetchMock = vi.fn(async (url: string) => String(url).startsWith("https://in.") ? new Response("", { status: 400 }) : json({ jobs: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await jooble.search({ keywords: "retry-test" });
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(["https://in.jooble.org/api/jk4", "https://jooble.org/api/jk4"]);
+  });
+});
