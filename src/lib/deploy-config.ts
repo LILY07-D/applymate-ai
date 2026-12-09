@@ -3,10 +3,10 @@
  * well as server code. They only read environment variables.
  */
 
-const KEY_VARS = ["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "NEXT_PUBLIC_SUPABASE_ANON_KEY"] as const;
+type KeyVar = "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" | "NEXT_PUBLIC_SUPABASE_ANON_KEY";
 
 // NEXT_PUBLIC_* values must be read with literal names so Next.js can inline them.
-function rawKeyValues(): { name: (typeof KEY_VARS)[number]; value: string }[] {
+function rawKeyValues(): { name: KeyVar; value: string }[] {
   return [
     { name: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" as const, value: (process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "").trim() },
     { name: "NEXT_PUBLIC_SUPABASE_ANON_KEY" as const, value: (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim() },

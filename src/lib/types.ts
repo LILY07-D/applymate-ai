@@ -109,7 +109,7 @@ export interface JobAnalysis {
   company_summary?: string | null;
 }
 
-export type JobSource = "manual" | "url" | "greenhouse" | "lever" | "remotive" | "arbeitnow" | "demo";
+export type JobSource = "manual" | "url" | "greenhouse" | "lever" | "remotive" | "arbeitnow" | "adzuna" | "jooble" | "demo";
 
 export interface Job extends BaseRecord, JobAnalysis {
   source: JobSource;

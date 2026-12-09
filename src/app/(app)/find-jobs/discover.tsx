@@ -16,18 +16,20 @@ import { handleResult } from "@/components/shared/action-button";
 import { saveDiscoveredJobAction, searchJobsAction, type DiscoveryResult } from "@/app/actions/jobs";
 import { timeAgo } from "@/lib/utils";
 
-type Src = "greenhouse" | "lever" | "remotive" | "arbeitnow";
+type Src = "greenhouse" | "lever" | "remotive" | "arbeitnow" | "adzuna" | "jooble";
 const SOURCES: { id: Src; label: string; hint: string }[] = [
+  { id: "adzuna", label: "Adzuna", hint: "India and 20 countries, official free API" },
+  { id: "jooble", label: "Jooble", hint: "Job aggregator, official free API" },
   { id: "greenhouse", label: "Greenhouse boards", hint: "Companies you add in Settings" },
   { id: "lever", label: "Lever boards", hint: "Companies you add in Settings" },
   { id: "remotive", label: "Remotive", hint: "Remote jobs, public API" },
   { id: "arbeitnow", label: "Arbeitnow", hint: "Europe-focused, public API" },
 ];
 
-export function Discover({ boards, leverCompanies, feedsEnabled, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; defaultKeywords: string; defaultLocation: string }) {
+export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { adzuna: boolean; jooble: boolean }; defaultKeywords: string; defaultLocation: string }) {
   const [keywords, setKeywords] = useState(defaultKeywords);
   const [location, setLocation] = useState(defaultLocation);
-  const [sources, setSources] = useState<Src[]>([...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled ? ["remotive" as const] : [])]);
+  const [sources, setSources] = useState<Src[]>([...(keyed.adzuna ? ["adzuna" as const] : []), ...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled ? ["remotive" as const] : [])]);
   const [results, setResults] = useState<DiscoveryResult[] | null>(null);
   const [searchedAt, setSearchedAt] = useState(0);
   const [errors, setErrors] = useState<{ source: string; message: string }[]>([]);
@@ -67,19 +69,22 @@ export function Discover({ boards, leverCompanies, feedsEnabled, defaultKeywords
       </div>
       <div className="flex flex-wrap gap-2">
         {SOURCES.map((s) => {
-          const disabled = (s.id === "greenhouse" && !boards.length) || (s.id === "lever" && !leverCompanies.length) || ((s.id === "remotive" || s.id === "arbeitnow") && !feedsEnabled);
+          const disabled = (s.id === "adzuna" && !keyed.adzuna) || (s.id === "jooble" && !keyed.jooble) || (s.id === "greenhouse" && !boards.length) || (s.id === "lever" && !leverCompanies.length) || ((s.id === "remotive" || s.id === "arbeitnow") && !feedsEnabled);
           const on = sources.includes(s.id);
           return (
             <button key={s.id} type="button" disabled={disabled} onClick={() => setSources(on ? sources.filter((x) => x !== s.id) : [...sources, s.id])}
               className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-primary bg-blue-50 text-primary" : "bg-white hover:bg-muted"}`}
-              title={disabled ? (s.id === "greenhouse" || s.id === "lever" ? "Add companies in Settings → Job sources" : "Public feeds disabled") : s.hint}>
+              title={disabled ? (s.id === "greenhouse" || s.id === "lever" ? "Add companies in Settings → Job sources" : s.id === "adzuna" || s.id === "jooble" ? "Add the free API key in your hosting settings (see DEPLOY.md → Job sources)" : "Public feeds disabled") : s.hint}>
               <span className="font-medium">{s.label}</span>
-              <span className="block text-[11px] text-muted-foreground">{s.id === "greenhouse" ? (boards.length ? boards.join(", ") : "none configured") : s.id === "lever" ? (leverCompanies.length ? leverCompanies.join(", ") : "none configured") : s.hint}</span>
+              <span className="block text-[11px] text-muted-foreground">{s.id === "greenhouse" ? (boards.length ? boards.join(", ") : "none configured") : s.id === "lever" ? (leverCompanies.length ? leverCompanies.join(", ") : "none configured") : (s.id === "adzuna" && !keyed.adzuna) || (s.id === "jooble" && !keyed.jooble) ? "free key not added yet" : s.hint}</span>
             </button>
           );
         })}
         <Link href="/settings" className="self-center text-xs text-primary hover:underline">Manage sources</Link>
       </div>
+      {!keyed.adzuna && !keyed.jooble && (
+        <p className="text-xs text-muted-foreground">For jobs in India, add a free Adzuna or Jooble API key. The steps are in DEPLOY.md under &quot;Job sources&quot;.</p>
+      )}
 
       {results && (
         <div className="grid gap-3 rounded-xl border bg-muted/30 p-3 sm:grid-cols-5">
@@ -121,7 +126,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, defaultKeywords
                   ) : (
                     <Button size="sm" variant="brand" disabled={saving === r.external_id} onClick={async () => {
                       setSaving(r.external_id);
-                      const res = await saveDiscoveredJobAction({ source: r.source, external_id: r.external_id, url: r.url, title: r.title, company: r.company, location: r.location, work_mode: r.work_mode, posted_at: r.posted_at, keywords });
+                      const res = await saveDiscoveredJobAction({ source: r.source, external_id: r.external_id, url: r.url, title: r.title, company: r.company, location: r.location, work_mode: r.work_mode, posted_at: r.posted_at, keywords, snippet: r.description, salary: r.salary ?? null });
                       setSaving(null);
                       handleResult(res, router);
                     }}>{saving === r.external_id ? <Loader2 className="animate-spin" /> : <Bookmark />} Save & analyse</Button>

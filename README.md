@@ -67,7 +67,7 @@ Follow [DEPLOY.md](DEPLOY.md) for click-by-click steps covering Supabase and Ver
 | **Dashboard** | Stats, recent matches, application pipeline, profile completeness, activity, quick actions |
 | **My CV** | Upload PDF, DOCX or TXT (max 8 MB). The file type is checked by its contents, not just its name |
 | **My Profile** | Review and edit everything extracted from your CV, plus job preferences |
-| **Find Jobs** | Search Greenhouse and Lever company job boards (add company names in Settings) and the public Remotive/Arbeitnow feeds. Filters and duplicate detection included. You can also paste a job URL or the job text |
+| **Find Jobs** | Search Adzuna and Jooble (free API keys; cover India), Greenhouse and Lever company job boards (add company names in Settings) and the public Remotive/Arbeitnow feeds. Filters and duplicate detection included. You can also paste a job URL or the job text |
 | **Matched Jobs** | Every saved job with its match score. Open one to see the score breakdown, tailor a CV, write a letter, and prepare an application |
 | **Applications** | Tracker with 8 statuses: Saved, Preparing, Ready for review, Applied, Interview, Offer, Rejected, Withdrawn |
 | **Interview Preparation** | Likely questions and talking points based on your real experience |

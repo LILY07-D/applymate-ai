@@ -86,6 +86,31 @@ You're live.
 
 ---
 
+## Job sources (free)
+
+LinkedIn, Naukri and Indeed don't offer a public API for this, and their terms forbid scraping, so ApplyMate doesn't connect to them. You can still paste any job from them on **Find Jobs → Paste description**.
+
+These official sources are free:
+
+| Source | Coverage | Free limit | What to add in Vercel |
+| --- | --- | --- | --- |
+| **Adzuna** | India and about 20 other countries; aggregates many job sites | Generous for personal use | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` (optional `ADZUNA_COUNTRY`, default `in`) |
+| **Jooble** | One country per key; aggregates many job sites | 100 searches/day | `JOOBLE_API_KEY` (optional `JOOBLE_HOST`, default `in.jooble.org`) |
+| Remotive, Arbeitnow | Remote / Europe jobs | No key needed | nothing |
+| Greenhouse, Lever | Specific companies you add in Settings | No key needed | nothing |
+
+**Get an Adzuna key:** go to https://developer.adzuna.com and click **Register**. After confirming your email, open **Dashboard → API Access Details** and copy the **Application ID** and **Application Key**.
+
+**Get a Jooble key:** go to https://in.jooble.org/api/about, fill in the short form, and the key arrives by email (check spam).
+
+**Add them in Vercel:** go to **Settings → Environment Variables**, add the keys, then **Deployments → ⋯ → Redeploy**.
+
+Adzuna and Jooble return only a short summary of each job. When you save one, ApplyMate tries to read the full posting. If it can't, it scores the summary and tells you to paste the full description for a more accurate score.
+
+## Database updates
+
+When an update adds a file to `supabase/migrations/`, open it on GitHub, copy it, and run it in the Supabase **SQL Editor**. Every file is safe to run more than once.
+
 ## Later changes
 Every time new code is pushed to GitHub's `main` branch, Vercel redeploys automatically.
 

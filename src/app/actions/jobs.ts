@@ -122,7 +122,7 @@ export interface DiscoveryResult extends DiscoveredJob {
 const SearchInput = z.object({
   keywords: z.string().max(200).default(""),
   location: z.string().max(100).default(""),
-  sources: z.array(z.enum(["greenhouse", "lever", "remotive", "arbeitnow"])).min(1, "Choose at least one source"),
+  sources: z.array(z.enum(["greenhouse", "lever", "remotive", "arbeitnow", "adzuna", "jooble"])).min(1, "Choose at least one source"),
 });
 
 export async function searchJobsAction(input: unknown): Promise<{ ok: true; results: DiscoveryResult[]; errors: { source: string; message: string }[] } | { ok: false; error: string }> {
@@ -157,10 +157,13 @@ export async function searchJobsAction(input: unknown): Promise<{ ok: true; resu
 }
 
 const SaveDiscovered = z.object({
-  source: z.enum(["greenhouse", "lever", "remotive", "arbeitnow"]), external_id: z.string().max(200), url: z.url(),
+  source: z.enum(["greenhouse", "lever", "remotive", "arbeitnow", "adzuna", "jooble"]), external_id: z.string().max(200), url: z.url(),
   title: z.string().max(300), company: z.string().max(200), location: z.string().max(200),
   work_mode: z.enum(["remote", "hybrid", "onsite", "unknown"]), posted_at: z.string().nullable(),
   keywords: z.string().max(200).default(""),
+  /** Adzuna/Jooble only return a snippet; it is used if the full page can't be fetched. */
+  snippet: z.string().max(5000).default(""),
+  salary: z.string().max(200).nullable().optional(),
 });
 
 /** Save a discovered job: re-fetch its full description from the source and analyse it. */
@@ -169,6 +172,22 @@ export async function saveDiscoveredJobAction(input: unknown): Promise<ActionRes
     const d = SaveDiscovered.parse(input);
     const store = await getStore();
     const prefs = await getPreferences(store);
+    if (d.source === "adzuna" || d.source === "jooble") {
+      // These APIs only give a short snippet. Try the public job page for the full text
+      // (same SSRF-guarded fetcher as URL import); fall back to the snippet.
+      let description = d.snippet;
+      try {
+        const page = await fetchJobPage(d.url);
+        if (page.text.length > description.length + 200) description = page.text;
+      } catch { /* page may block bots or need a login: keep the snippet */ }
+      if (description.trim().length < 40) return { ok: false, error: "This listing has too little text to analyse. Open it and paste the full description instead." };
+      const { job, duplicateOf } = await createJob(store, {
+        description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
+        hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: d.salary ?? undefined },
+      });
+      const shortNote = description === d.snippet ? " Only a summary was available, so open the job page and paste the full description for a more accurate score." : "";
+      return ok(duplicateOf ? "Already saved." : `Saved and analysed.${shortNote}`, { redirectTo: `/jobs/${job.id}` });
+    }
     const { jobs } = await searchAllSources(
       { keywords: d.source === "remotive" ? d.title : "", greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies },
       [d.source],

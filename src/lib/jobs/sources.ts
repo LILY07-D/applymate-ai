@@ -12,6 +12,8 @@ import { detectWorkMode } from "@/lib/ai/heuristics/job";
  *  - Lever Postings API (public, per company): api.lever.co/v0/postings
  *  - Remotive public API (remote jobs; requires attribution + link back)
  *  - Arbeitnow public job board API
+ *  - Adzuna official API (free developer key; covers India and ~20 countries)
+ *  - Jooble official REST API (free key, one country per key)
  */
 
 export interface DiscoveredJob {
@@ -66,12 +68,21 @@ export function htmlToText(html: string) {
   return $.root().text().replace(/[ \t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
 }
 
-function matchesKeywords(j: DiscoveredJob, q: SearchQuery) {
+const ANYWHERE = /\b(worldwide|anywhere|global|international)\b/i;
+
+/**
+ * Client-side filter for feeds that don't support server-side search.
+ * Keywords: most (not necessarily all) words must appear. Location: the job's location
+ * mentions it, or it's a remote job open worldwide.
+ */
+export function matchesKeywords(j: DiscoveredJob, q: SearchQuery) {
   const kw = (q.keywords ?? "").toLowerCase().split(/[,\s]+/).filter((w) => w.length > 1);
   const hay = `${j.title} ${j.tags.join(" ")} ${j.description.slice(0, 4000)}`.toLowerCase();
-  const kwOk = kw.length === 0 || kw.every((w) => hay.includes(w));
+  const hits = kw.filter((w) => hay.includes(w)).length;
+  const kwOk = kw.length === 0 || hits >= Math.ceil(kw.length * 0.6);
   const loc = (q.location ?? "").toLowerCase().trim();
-  const locOk = !loc || j.location.toLowerCase().includes(loc) || (loc === "remote" && j.work_mode === "remote");
+  const jl = j.location.toLowerCase();
+  const locOk = !loc || jl.includes(loc) || (j.work_mode === "remote" && (loc === "remote" || ANYWHERE.test(jl)));
   return kwOk && locOk;
 }
 
@@ -164,7 +175,7 @@ export const remotive: JobSourceAdapter = {
         work_mode: "remote" as const, url: j.url, posted_at: j.publication_date ?? null, description: htmlToText(j.description ?? ""),
         salary: j.salary || null, tags: j.tags ?? [], attribution: "Job listing via Remotive.com",
       }))
-      .filter((j) => matchesKeywords(j, { ...q, keywords: "" }) );
+      .filter((j) => matchesKeywords(j, { ...q, keywords: "" }));
   },
 };
 
@@ -188,7 +199,98 @@ export const arbeitnow: JobSourceAdapter = {
   },
 };
 
-export const ADAPTERS: JobSourceAdapter[] = [greenhouse, lever, remotive, arbeitnow];
+/* ---------------- Adzuna (official API, free developer key) ---------------- */
+
+interface AdzunaJob {
+  id: string; title: string; description: string; redirect_url: string; created?: string;
+  company?: { display_name?: string }; location?: { display_name?: string };
+  salary_min?: number; salary_max?: number; salary_is_predicted?: string | number; contract_time?: string; category?: { label?: string };
+}
+
+function adzunaSalary(j: AdzunaJob): string | null {
+  if (!j.salary_min && !j.salary_max) return null;
+  if (String(j.salary_is_predicted) === "1") return null; // Adzuna's estimate, not stated by the employer
+  const f = (n?: number) => (n ? Math.round(n).toLocaleString("en-IN") : "");
+  return j.salary_min && j.salary_max && j.salary_min !== j.salary_max ? `${f(j.salary_min)} – ${f(j.salary_max)}` : f(j.salary_min || j.salary_max);
+}
+
+export const adzuna: JobSourceAdapter = {
+  id: "adzuna",
+  label: "Adzuna",
+  async search(q) {
+    const appId = process.env.ADZUNA_APP_ID?.trim();
+    const appKey = process.env.ADZUNA_APP_KEY?.trim();
+    if (!appId || !appKey) throw new Error("Adzuna keys are not set (ADZUNA_APP_ID, ADZUNA_APP_KEY).");
+    const country = (process.env.ADZUNA_COUNTRY || "in").trim().toLowerCase();
+    const params = new URLSearchParams({ app_id: appId, app_key: appKey, results_per_page: "50", "content-type": "application/json", sort_by: "date" });
+    if (q.keywords) params.set("what", q.keywords);
+    if (q.location && q.location.toLowerCase() !== "remote") params.set("where", q.location);
+    if (q.location?.toLowerCase() === "remote") params.set("what_or", "remote");
+    let data: { results?: AdzunaJob[] };
+    try {
+      data = await getJSON<{ results?: AdzunaJob[] }>(`https://api.adzuna.com/v1/api/jobs/${encodeURIComponent(country)}/search/1?${params}`);
+    } catch (e) {
+      // Never echo the URL (it contains the key).
+      const status = e instanceof Error ? e.message.match(/HTTP (\d+)/)?.[1] : undefined;
+      throw new Error(status === "401" || status === "403" ? "Adzuna rejected the keys. Check ADZUNA_APP_ID and ADZUNA_APP_KEY." : `Adzuna is unavailable${status ? ` (HTTP ${status})` : ""}.`);
+    }
+    return (data.results ?? []).map((j) => {
+      const description = htmlToText(j.description ?? "");
+      return {
+        source: "adzuna" as const, external_id: String(j.id), title: htmlToText(j.title ?? ""), company: j.company?.display_name || "Unknown company",
+        location: j.location?.display_name || "", work_mode: detectWorkMode(`${j.title} ${description}`), url: j.redirect_url,
+        posted_at: j.created ?? null, description, salary: adzunaSalary(j), tags: j.category?.label ? [j.category.label] : [],
+        attribution: "Jobs by Adzuna",
+      };
+    });
+  },
+};
+
+/* ---------------- Jooble (official REST API, free key per country) ---------------- */
+
+interface JoobleJob { id: number | string; title: string; location: string; snippet: string; salary?: string; source?: string; type?: string; link: string; company?: string; updated?: string }
+
+export const jooble: JobSourceAdapter = {
+  id: "jooble",
+  label: "Jooble",
+  async search(q) {
+    const key = process.env.JOOBLE_API_KEY?.trim();
+    if (!key) throw new Error("Jooble key is not set (JOOBLE_API_KEY).");
+    const host = (process.env.JOOBLE_HOST || "in.jooble.org").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (!/^([a-z]{2}\.)?jooble\.org$/i.test(host)) throw new Error("JOOBLE_HOST must look like in.jooble.org");
+    const body = JSON.stringify({ keywords: q.keywords ?? "", location: q.location && q.location.toLowerCase() !== "remote" ? q.location : "", page: 1, ResultOnPage: 50 });
+    const cacheKey = `jooble:${host}:${body}`;
+    const hit = cache.get(cacheKey);
+    let data: { jobs?: JoobleJob[] };
+    if (hit && Date.now() - hit.at < TTL) data = hit.data as { jobs?: JoobleJob[] };
+    else {
+      const res = await fetch(`https://${host}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
+      if (res.status === 403) throw new Error("Jooble rejected the key. Check JOOBLE_API_KEY (keys are tied to one country site).");
+      if (res.status === 429) throw new Error("Jooble's free daily limit (100 searches) is used up. It resets at 05:30 India time.");
+      if (!res.ok) throw new Error(`Jooble is unavailable (HTTP ${res.status}).`);
+      data = (await res.json()) as { jobs?: JoobleJob[] };
+      cache.set(cacheKey, { at: Date.now(), data });
+    }
+    return (data.jobs ?? []).map((j) => {
+      const description = htmlToText(j.snippet ?? "");
+      return {
+        source: "jooble" as const, external_id: String(j.id), title: htmlToText(j.title ?? ""), company: j.company || j.source || "Unknown company",
+        location: j.location || "", work_mode: detectWorkMode(`${j.title} ${j.location} ${description}`), url: j.link,
+        posted_at: j.updated ?? null, description, salary: j.salary || null, tags: j.type ? [j.type] : [], attribution: "Jobs via Jooble",
+      };
+    });
+  },
+};
+
+/** Which keyed sources have their keys configured (server-side check). */
+export function keyedSourcesConfigured() {
+  return {
+    adzuna: Boolean(process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()),
+    jooble: Boolean(process.env.JOOBLE_API_KEY?.trim()),
+  };
+}
+
+export const ADAPTERS: JobSourceAdapter[] = [greenhouse, lever, remotive, arbeitnow, adzuna, jooble];
 
 export interface SearchOutcome {
   jobs: DiscoveredJob[];
