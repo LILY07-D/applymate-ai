@@ -1,39 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { adzuna, jooble, keyedSourcesConfigured, matchesKeywords, remotive, type DiscoveredJob } from "@/lib/jobs/sources";
+import { jooble, keyedSourcesConfigured, matchesKeywords, remotive, type DiscoveredJob } from "@/lib/jobs/sources";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-describe("Adzuna adapter", () => {
-  it("calls the India endpoint with keywords and location, and normalises results", async () => {
-    vi.stubEnv("ADZUNA_APP_ID", "id1"); vi.stubEnv("ADZUNA_APP_KEY", "key1"); vi.stubEnv("ADZUNA_COUNTRY", "");
-    const fetchMock = vi.fn(async () => json({ results: [
-      { id: "42", title: "<strong>Zoho</strong> Developer", description: "Build Deluge scripts and Zoho CRM workflows. Hybrid role.", redirect_url: "https://www.adzuna.in/land/ad/42", created: "2026-12-07T10:00:00Z", company: { display_name: "Acme" }, location: { display_name: "Bengaluru, Karnataka" }, salary_min: 600000, salary_max: 900000, salary_is_predicted: "0", category: { label: "IT Jobs" } },
-      { id: "43", title: "Analyst", description: "Excel", redirect_url: "https://www.adzuna.in/land/ad/43", salary_min: 500000, salary_is_predicted: "1" },
-    ] }));
-    vi.stubGlobal("fetch", fetchMock);
-    const jobs = await adzuna.search({ keywords: "zoho developer", location: "Bengaluru" });
-    const url = new URL(String((fetchMock.mock.calls[0] as unknown[])[0]));
-    expect(url.pathname).toBe("/v1/api/jobs/in/search/1");
-    expect(url.searchParams.get("what")).toBe("zoho developer");
-    expect(url.searchParams.get("where")).toBe("Bengaluru");
-    expect(jobs[0]).toMatchObject({ source: "adzuna", external_id: "42", title: "Zoho Developer", company: "Acme", location: "Bengaluru, Karnataka", work_mode: "hybrid", attribution: "Jobs by Adzuna" });
-    expect(jobs[0].salary).toMatch(/6,00,000/);
-    expect(jobs[1].salary).toBeNull(); // predicted salaries are not shown as facts
-  });
-  it("gives a clear error without leaking keys", async () => {
-    vi.stubEnv("ADZUNA_APP_ID", "id1"); vi.stubEnv("ADZUNA_APP_KEY", "secret-key-123");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("no", { status: 401 })));
-    await expect(adzuna.search({ keywords: "unique-401-test" })).rejects.toThrow(/rejected the keys/);
-    await adzuna.search({ keywords: "unique-401-test-2" }).catch((e: Error) => expect(e.message).not.toMatch(/secret-key-123/));
-  });
-  it("reports when keys are missing", async () => {
-    vi.stubEnv("ADZUNA_APP_ID", ""); vi.stubEnv("ADZUNA_APP_KEY", "");
-    await expect(adzuna.search({})).rejects.toThrow(/not set/);
-    expect(keyedSourcesConfigured().adzuna).toBe(false);
-  });
-});
 
 describe("Jooble adapter", () => {
   it("POSTs to the country host and normalises results", async () => {
@@ -88,12 +58,29 @@ describe("search defaults and external links", () => {
   });
 });
 
-describe("Jooble retries the main host on 400", () => {
-  it("falls back to jooble.org", async () => {
+describe("Jooble fallbacks", () => {
+  it("falls back to jooble.org when the country host rejects the request", async () => {
     vi.stubEnv("JOOBLE_API_KEY", "jk4"); vi.stubEnv("JOOBLE_HOST", "");
-    const fetchMock = vi.fn(async (url: string) => String(url).startsWith("https://in.") ? new Response("", { status: 400 }) : json({ jobs: [] }));
+    const fetchMock = vi.fn(async (url: string) => String(url).startsWith("https://in.") ? new Response("", { status: 400 }) : json({ jobs: [{ id: 1, title: "Zoho Dev", location: "Pune", snippet: "Zoho", link: "https://jooble.org/desc/1" }] }));
     vi.stubGlobal("fetch", fetchMock);
-    await jooble.search({ keywords: "retry-test" });
+    const jobs = await jooble.search({ keywords: "retry-test", location: "Pune" });
+    expect(jobs).toHaveLength(1);
     expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(["https://in.jooble.org/api/jk4", "https://jooble.org/api/jk4"]);
+  });
+  it("widens the search (no location) when nothing is found", async () => {
+    vi.stubEnv("JOOBLE_API_KEY", "jk5"); vi.stubEnv("JOOBLE_HOST", "");
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      const b = JSON.parse(String(init?.body));
+      return json({ jobs: b.location ? [] : [{ id: 2, title: "Zoho Dev", location: "India", snippet: "Zoho", link: "https://in.jooble.org/desc/2" }] });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const jobs = await jooble.search({ keywords: "widen-test", location: "Smalltown" });
+    expect(jobs).toHaveLength(1);
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(4);
+  });
+  it("reports a rejected key clearly", async () => {
+    vi.stubEnv("JOOBLE_API_KEY", "jk6");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 403 })));
+    await expect(jooble.search({ keywords: "key-test" })).rejects.toThrow(/rejected the key/);
   });
 });

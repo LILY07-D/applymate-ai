@@ -12,7 +12,6 @@ import { detectWorkMode } from "@/lib/ai/heuristics/job";
  *  - Lever Postings API (public, per company): api.lever.co/v0/postings
  *  - Remotive public API (remote jobs; requires attribution + link back)
  *  - Arbeitnow public job board API
- *  - Adzuna official API (free developer key; covers India and ~20 countries)
  *  - Jooble official REST API (free key, one country per key)
  */
 
@@ -199,56 +198,26 @@ export const arbeitnow: JobSourceAdapter = {
   },
 };
 
-/* ---------------- Adzuna (official API, free developer key) ---------------- */
-
-interface AdzunaJob {
-  id: string; title: string; description: string; redirect_url: string; created?: string;
-  company?: { display_name?: string }; location?: { display_name?: string };
-  salary_min?: number; salary_max?: number; salary_is_predicted?: string | number; contract_time?: string; category?: { label?: string };
-}
-
-function adzunaSalary(j: AdzunaJob): string | null {
-  if (!j.salary_min && !j.salary_max) return null;
-  if (String(j.salary_is_predicted) === "1") return null; // Adzuna's estimate, not stated by the employer
-  const f = (n?: number) => (n ? Math.round(n).toLocaleString("en-IN") : "");
-  return j.salary_min && j.salary_max && j.salary_min !== j.salary_max ? `${f(j.salary_min)} – ${f(j.salary_max)}` : f(j.salary_min || j.salary_max);
-}
-
-export const adzuna: JobSourceAdapter = {
-  id: "adzuna",
-  label: "Adzuna",
-  async search(q) {
-    const appId = process.env.ADZUNA_APP_ID?.trim();
-    const appKey = process.env.ADZUNA_APP_KEY?.trim();
-    if (!appId || !appKey) throw new Error("Adzuna keys are not set (ADZUNA_APP_ID, ADZUNA_APP_KEY).");
-    const country = (process.env.ADZUNA_COUNTRY || "in").trim().toLowerCase();
-    const params = new URLSearchParams({ app_id: appId, app_key: appKey, results_per_page: "50", "content-type": "application/json", sort_by: "date" });
-    if (q.keywords) params.set("what", q.keywords);
-    if (q.location && q.location.toLowerCase() !== "remote") params.set("where", q.location);
-    if (q.location?.toLowerCase() === "remote") params.set("what_or", "remote");
-    let data: { results?: AdzunaJob[] };
-    try {
-      data = await getJSON<{ results?: AdzunaJob[] }>(`https://api.adzuna.com/v1/api/jobs/${encodeURIComponent(country)}/search/1?${params}`);
-    } catch (e) {
-      // Never echo the URL (it contains the key).
-      const status = e instanceof Error ? e.message.match(/HTTP (\d+)/)?.[1] : undefined;
-      throw new Error(status === "401" || status === "403" ? "Adzuna rejected the keys. Check ADZUNA_APP_ID and ADZUNA_APP_KEY." : `Adzuna is unavailable${status ? ` (HTTP ${status})` : ""}.`);
-    }
-    return (data.results ?? []).map((j) => {
-      const description = htmlToText(j.description ?? "");
-      return {
-        source: "adzuna" as const, external_id: String(j.id), title: htmlToText(j.title ?? ""), company: j.company?.display_name || "Unknown company",
-        location: j.location?.display_name || "", work_mode: detectWorkMode(`${j.title} ${description}`), url: j.redirect_url,
-        posted_at: j.created ?? null, description, salary: adzunaSalary(j), tags: j.category?.label ? [j.category.label] : [],
-        attribution: "Jobs by Adzuna",
-      };
-    });
-  },
-};
-
 /* ---------------- Jooble (official REST API, free key per country) ---------------- */
 
 interface JoobleJob { id: number | string; title: string; location: string; snippet: string; salary?: string; source?: string; type?: string; link: string; company?: string; updated?: string }
+
+async function joobleRequest(host: string, key: string, keywords: string, location: string): Promise<{ status: number; jobs: JoobleJob[] }> {
+  const body = JSON.stringify({ keywords, location, page: 1, ResultOnPage: 50 });
+  const cacheKey = `jooble:${host}:${body}`;
+  const hit = cache.get(cacheKey);
+  if (hit && Date.now() - hit.at < TTL) return { status: 200, jobs: hit.data as JoobleJob[] };
+  const res = await fetch(`https://${host}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) {
+    console.warn(`[jooble] ${host} returned HTTP ${res.status} for keywords="${keywords}" location="${location}"`);
+    return { status: res.status, jobs: [] };
+  }
+  const data = (await res.json().catch(() => ({}))) as { jobs?: JoobleJob[]; totalCount?: number };
+  const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+  console.info(`[jooble] ${host} keywords="${keywords}" location="${location}" -> ${jobs.length} jobs (total ${data.totalCount ?? "?"})`);
+  cache.set(cacheKey, { at: Date.now(), data: jobs });
+  return { status: 200, jobs };
+}
 
 export const jooble: JobSourceAdapter = {
   id: "jooble",
@@ -258,56 +227,71 @@ export const jooble: JobSourceAdapter = {
     if (!key) throw new Error("Jooble key is not set (JOOBLE_API_KEY).");
     const host = (process.env.JOOBLE_HOST || "in.jooble.org").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
     if (!/^([a-z]{2}\.)?jooble\.org$/i.test(host)) throw new Error("JOOBLE_HOST must look like in.jooble.org");
-    const body = JSON.stringify({ keywords: q.keywords ?? "", location: q.location && q.location.toLowerCase() !== "remote" ? q.location : "", page: 1, ResultOnPage: 50 });
-    const cacheKey = `jooble:${host}:${body}`;
-    const hit = cache.get(cacheKey);
-    let data: { jobs?: JoobleJob[] };
-    if (hit && Date.now() - hit.at < TTL) data = hit.data as { jobs?: JoobleJob[] };
-    else {
-      if (!q.keywords?.trim()) throw new Error("Jooble needs a job title or keywords.");
-      const post = (h: string) => fetch(`https://${h}/api/${encodeURIComponent(key)}`, { method: "POST", headers: { ...UA, "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(15000) });
-      let res = await post(host);
-      // Keys are issued per country site; if the country host rejects the request, try the main host once.
-      if ((res.status === 400 || res.status === 404) && host !== "jooble.org") res = await post("jooble.org");
-      if (res.status === 400) throw new Error("Jooble couldn't read the search (HTTP 400). Check JOOBLE_API_KEY was pasted exactly as emailed, with no spaces.");
-      if (res.status === 403) throw new Error("Jooble rejected the key. Check JOOBLE_API_KEY (keys are tied to one country site).");
-      if (res.status === 429) throw new Error("Jooble's free daily limit (100 searches) is used up. It resets at 05:30 India time.");
-      if (!res.ok) throw new Error(`Jooble is unavailable (HTTP ${res.status}).`);
-      data = (await res.json()) as { jobs?: JoobleJob[] };
-      cache.set(cacheKey, { at: Date.now(), data });
+    const keywords = (q.keywords ?? "").trim();
+    if (!keywords) throw new Error("Jooble needs a job title or keywords.");
+    const location = q.location && q.location.trim().toLowerCase() !== "remote" ? q.location.trim() : "";
+    // Try a few sensible variants, stopping at the first that returns jobs (stays well
+    // within the free daily limit): the country site, then the main site, then without
+    // the location, then with fewer keywords.
+    const hosts = host === "jooble.org" ? ["jooble.org"] : [host, "jooble.org"];
+    const attempts: [string, string, string][] = [];
+    for (const h of hosts) attempts.push([h, keywords, location]);
+    if (location) attempts.push([hosts[0], keywords, ""]);
+    const short = keywords.split(/\s+/).slice(0, 2).join(" ");
+    if (short !== keywords) attempts.push([hosts[0], short, location]);
+    let lastStatus = 200;
+    let anyOk = false;
+    for (const [h, k, l] of attempts.slice(0, 4)) {
+      const { status, jobs } = await joobleRequest(h, key, k, l);
+      if (status === 403 || status === 401) { lastStatus = status; continue; }
+      if (status === 429) throw new Error("Jooble's free daily limit is used up. It resets at 05:30 India time.");
+      if (status !== 200) { lastStatus = status; continue; }
+      anyOk = true;
+      if (jobs.length) return jobs.map((j) => normaliseJooble(j));
     }
-    return (data.jobs ?? []).map((j) => {
-      const description = htmlToText(j.snippet ?? "");
-      return {
-        source: "jooble" as const, external_id: String(j.id), title: htmlToText(j.title ?? ""), company: j.company || j.source || "Unknown company",
-        location: j.location || "", work_mode: detectWorkMode(`${j.title} ${j.location} ${description}`), url: j.link,
-        posted_at: j.updated ?? null, description, salary: j.salary || null, tags: j.type ? [j.type] : [], attribution: "Jobs via Jooble",
-      };
-    });
+    if (!anyOk) {
+      if (lastStatus === 403 || lastStatus === 401) throw new Error("Jooble rejected the key. Check JOOBLE_API_KEY is pasted exactly as emailed (no spaces), then redeploy.");
+      throw new Error(`Jooble didn't accept the search (HTTP ${lastStatus}). Check JOOBLE_API_KEY is pasted exactly as emailed, then redeploy.`);
+    }
+    return [];
   },
 };
+
+function normaliseJooble(j: JoobleJob): DiscoveredJob {
+  const description = htmlToText(j.snippet ?? "");
+  return {
+    source: "jooble", external_id: String(j.id), title: htmlToText(j.title ?? ""), company: j.company || j.source || "Unknown company",
+    location: j.location || "", work_mode: detectWorkMode(`${j.title} ${j.location} ${description}`), url: j.link,
+    posted_at: j.updated ?? null, description, salary: j.salary || null, tags: j.type ? [j.type] : [], attribution: "Jobs via Jooble",
+  };
+}
+
 
 /** Which keyed sources have their keys configured (server-side check). */
 export function keyedSourcesConfigured() {
   return {
-    adzuna: Boolean(process.env.ADZUNA_APP_ID?.trim() && process.env.ADZUNA_APP_KEY?.trim()),
     jooble: Boolean(process.env.JOOBLE_API_KEY?.trim()),
   };
 }
 
-export const ADAPTERS: JobSourceAdapter[] = [greenhouse, lever, remotive, arbeitnow, adzuna, jooble];
+export const ADAPTERS: JobSourceAdapter[] = [greenhouse, lever, remotive, arbeitnow, jooble];
 
 export interface SearchOutcome {
   jobs: DiscoveredJob[];
   errors: { source: string; message: string }[];
+  /** Jobs returned by each source before de-duplication, e.g. { Jooble: 0 } */
+  counts: Record<string, number>;
 }
 
 export async function searchAllSources(q: SearchQuery, sources: JobSource[]): Promise<SearchOutcome> {
   const errors: SearchOutcome["errors"] = [];
+  const counts: SearchOutcome["counts"] = {};
   const results = await Promise.all(
     ADAPTERS.filter((a) => sources.includes(a.id)).map(async (a) => {
       try {
-        return await a.search(q);
+        const found = await a.search(q);
+        counts[a.label] = found.length;
+        return found;
       } catch (e) {
         errors.push({ source: a.label, message: e instanceof Error ? e.message : String(e) });
         return [];
@@ -323,5 +307,5 @@ export async function searchAllSources(q: SearchQuery, sources: JobSource[]): Pr
     seen.add(key);
     jobs.push(j);
   }
-  return { jobs, errors };
+  return { jobs, errors, counts };
 }

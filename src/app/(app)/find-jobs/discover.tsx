@@ -17,9 +17,8 @@ import { saveDiscoveredJobAction, searchJobsAction, type DiscoveryResult } from 
 import { timeAgo } from "@/lib/utils";
 import { externalSearchLinks } from "@/lib/jobs/search-defaults";
 
-type Src = "greenhouse" | "lever" | "remotive" | "arbeitnow" | "adzuna" | "jooble";
+type Src = "greenhouse" | "lever" | "remotive" | "arbeitnow" | "jooble";
 const SOURCES: { id: Src; label: string; hint: string }[] = [
-  { id: "adzuna", label: "Adzuna", hint: "India and 20 countries, official free API" },
   { id: "jooble", label: "Jooble", hint: "Job aggregator, official free API" },
   { id: "greenhouse", label: "Greenhouse boards", hint: "Companies you add in Settings" },
   { id: "lever", label: "Lever boards", hint: "Companies you add in Settings" },
@@ -27,13 +26,14 @@ const SOURCES: { id: Src; label: string; hint: string }[] = [
   { id: "arbeitnow", label: "Arbeitnow", hint: "Europe-focused, public API" },
 ];
 
-export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { adzuna: boolean; jooble: boolean }; defaultKeywords: string; defaultLocation: string }) {
+export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultKeywords, defaultLocation }: { boards: string[]; leverCompanies: string[]; feedsEnabled: boolean; keyed: { jooble: boolean }; defaultKeywords: string; defaultLocation: string }) {
   const [keywords, setKeywords] = useState(defaultKeywords);
   const [location, setLocation] = useState(defaultLocation);
-  const [sources, setSources] = useState<Src[]>([...(keyed.adzuna ? ["adzuna" as const] : []), ...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled && !keyed.adzuna && !keyed.jooble ? ["remotive" as const] : [])]);
+  const [sources, setSources] = useState<Src[]>([...(keyed.jooble ? ["jooble" as const] : []), ...(boards.length ? ["greenhouse" as const] : []), ...(leverCompanies.length ? ["lever" as const] : []), ...(feedsEnabled && !keyed.jooble ? ["remotive" as const] : [])]);
   const [results, setResults] = useState<DiscoveryResult[] | null>(null);
   const [searchedAt, setSearchedAt] = useState(0);
   const [errors, setErrors] = useState<{ source: string; message: string }[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [pending, start] = useTransition();
   const [saving, setSaving] = useState<string | null>(null);
   const router = useRouter();
@@ -60,6 +60,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
     setSearchedAt(Date.now());
     setResults(res.results);
     setErrors(res.errors);
+    setCounts(res.counts);
   });
 
   return (
@@ -71,14 +72,14 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
       </div>
       <div className="flex flex-wrap gap-2">
         {SOURCES.map((s) => {
-          const disabled = (s.id === "adzuna" && !keyed.adzuna) || (s.id === "jooble" && !keyed.jooble) || (s.id === "greenhouse" && !boards.length) || (s.id === "lever" && !leverCompanies.length) || ((s.id === "remotive" || s.id === "arbeitnow") && !feedsEnabled);
+          const disabled = (s.id === "jooble" && !keyed.jooble) || (s.id === "greenhouse" && !boards.length) || (s.id === "lever" && !leverCompanies.length) || ((s.id === "remotive" || s.id === "arbeitnow") && !feedsEnabled);
           const on = sources.includes(s.id);
           return (
             <button key={s.id} type="button" disabled={disabled} onClick={() => setSources(on ? sources.filter((x) => x !== s.id) : [...sources, s.id])}
               className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${on ? "border-primary bg-blue-50 text-primary" : "bg-white hover:bg-muted"}`}
-              title={disabled ? (s.id === "greenhouse" || s.id === "lever" ? "Add companies in Settings → Job sources" : s.id === "adzuna" || s.id === "jooble" ? "Add the free API key in your hosting settings (see DEPLOY.md → Job sources)" : "Public feeds disabled") : s.hint}>
+              title={disabled ? (s.id === "greenhouse" || s.id === "lever" ? "Add companies in Settings → Job sources" : s.id === "jooble" ? "Add the free API key in your hosting settings (see DEPLOY.md → Job sources)" : "Public feeds disabled") : s.hint}>
               <span className="font-medium">{s.label}</span>
-              <span className="block text-[11px] text-muted-foreground">{s.id === "greenhouse" ? (boards.length ? boards.join(", ") : "none configured") : s.id === "lever" ? (leverCompanies.length ? leverCompanies.join(", ") : "none configured") : (s.id === "adzuna" && !keyed.adzuna) || (s.id === "jooble" && !keyed.jooble) ? "free key not added yet" : s.hint}</span>
+              <span className="block text-[11px] text-muted-foreground">{s.id === "greenhouse" ? (boards.length ? boards.join(", ") : "none configured") : s.id === "lever" ? (leverCompanies.length ? leverCompanies.join(", ") : "none configured") : s.id === "jooble" && !keyed.jooble ? "free key not added yet" : s.hint}</span>
             </button>
           );
         })}
@@ -93,8 +94,8 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
           <span>then paste a job you like on the &quot;Paste description&quot; tab.</span>
         </p>
       )}
-      {!keyed.adzuna && !keyed.jooble && (
-        <p className="text-xs text-muted-foreground">For jobs in India, add a free Adzuna or Jooble API key. The steps are in DEPLOY.md under &quot;Job sources&quot;.</p>
+      {!keyed.jooble && (
+        <p className="text-xs text-muted-foreground">For jobs in India, add a free Jooble API key. The steps are in DEPLOY.md under &quot;Job sources&quot;.</p>
       )}
 
       {results && (
@@ -112,7 +113,7 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, defaultK
       {results === null ? (
         <EmptyState icon={Search} title="Search permitted job sources" description="Results come from official public job APIs. Estimated scores use the offline engine; saving a job runs the full analysis." />
       ) : filtered.length === 0 ? (
-        <EmptyState icon={Search} title="No jobs found" description="Try broader keywords, another location or more sources." />
+        <EmptyState icon={Search} title="No jobs found" description={`${Object.entries(counts).map(([s, n]) => `${s}: ${n} jobs`).join(" · ") || "No source answered"}. Try a shorter job title (e.g. "Zoho"), a wider location such as "India", or use the Google Jobs / Naukri links above.`} />
       ) : (
         <ul className="space-y-3">
           <li className="text-xs text-muted-foreground">{filtered.length} of {results.length} result(s), sorted by estimated match · duplicates across sources removed</li>

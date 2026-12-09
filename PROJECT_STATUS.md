@@ -11,7 +11,7 @@ All six phases are built and working end to end in **local mode** (no accounts n
 | 1. Foundation | Next.js 16, TypeScript, Tailwind v4, UI kit, sidebar navigation (8 pages), login, storage layer (local JSON or Supabase) | Done |
 | 2. CV and profile | Upload PDF/DOCX/TXT, contents-based file check, text extraction, profile extraction (Claude or offline), profile editor, preferences | Done |
 | 3. Job analysis and documents | Add a job by URL or text, requirement extraction, transparent 0–100 match score, tailored CV with factual-accuracy guard, cover letters (3 tones), PDF and DOCX export, version history | Done |
-| 4. Job discovery | Adzuna and Jooble official APIs (free keys, India coverage), Greenhouse and Lever official board APIs, Remotive and Arbeitnow public APIs, filters, duplicate detection, 1-hour cache | Done (live APIs untested from the build sandbox, see below) |
+| 4. Job discovery | Jooble official API (free key, India coverage), one-click searches on Google Jobs/LinkedIn/Naukri/Indeed in your browser, Greenhouse and Lever official board APIs, Remotive and Arbeitnow public APIs, filters, duplicate detection, 1-hour cache | Done (live APIs untested from the build sandbox, see below) |
 | 5. Applications | Prepare application, screening answers, "needs review" flags, mandatory approval, autofill bookmarklet (fills only, never submits), confirm-submitted, 8-status tracker, notes, interview prep, notifications, dashboard analytics | Done |
 | 6. Database, security and QA | Supabase migration (all tables, UUIDs, foreign keys, indexes, timestamps, RLS on every table, private storage bucket), tests, docs | Done |
 
