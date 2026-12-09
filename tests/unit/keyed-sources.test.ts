@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { jooble, keyedSourcesConfigured, matchesKeywords, remotive, type DiscoveredJob } from "@/lib/jobs/sources";
+import { jooble, matchesKeywords, remotive, type DiscoveredJob } from "@/lib/jobs/sources";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 

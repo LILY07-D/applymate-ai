@@ -5,6 +5,7 @@ import { computeMatch, createJob, deleteJob, reanalyseJob, recomputeAllMatches, 
 import { fetchJobPage, UrlImportError } from "@/lib/jobs/fetch-url";
 import { greenhouseQuestions, searchAllSources, type DiscoveredJob, type SearchQuery } from "@/lib/jobs/sources";
 import { JobInput } from "@/lib/validation";
+import { getReadyToApply } from "@/lib/services/ready-to-apply";
 import { fail, ok, type ActionResult } from "@/lib/action-result";
 import { env } from "@/lib/env";
 import { getPreferences } from "@/lib/services/preferences";
@@ -167,43 +168,82 @@ const SaveDiscovered = z.object({
   salary: z.string().max(200).nullable().optional(),
 });
 
-/** Save a discovered job: re-fetch its full description from the source and analyse it. */
+type Saved = { ok: true; jobId: string; duplicate: boolean; note: string } | { ok: false; error: string };
+
+/** Save a discovered job: fetch its full description from the source and analyse it. */
+async function saveDiscovered(store: Awaited<ReturnType<typeof getStore>>, d: z.infer<typeof SaveDiscovered>): Promise<Saved> {
+  const prefs = await getPreferences(store);
+  if (d.source === "jooble") {
+    // Jooble only gives a short snippet. Try the public job page for the full text
+    // (same SSRF-guarded fetcher as URL import); fall back to the snippet.
+    let description = d.snippet;
+    try {
+      const page = await fetchJobPage(d.url);
+      if (page.text.length > description.length + 200) description = page.text;
+    } catch { /* page may block bots or need a login: keep the snippet */ }
+    if (description.trim().length < 40) return { ok: false, error: "This listing has too little text to analyse. Open it and paste the full description instead." };
+    const { job, duplicateOf } = await createJob(store, {
+      description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
+      hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: d.salary ?? undefined },
+    });
+    const note = description === d.snippet ? "Only a summary of this job was available, so paste the full description on the job page for a more accurate result." : "";
+    return { ok: true, jobId: job.id, duplicate: Boolean(duplicateOf), note };
+  }
+  const { jobs } = await searchAllSources(
+    { keywords: d.source === "remotive" ? d.title : "", greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies },
+    [d.source],
+  );
+  const full = jobs.find((j) => j.external_id === d.external_id);
+  if (!full) return { ok: false, error: "This posting is no longer available from the source." };
+  const form_questions = d.source === "greenhouse" ? await greenhouseQuestions(d.external_id).catch(() => []) : [];
+  const { job, duplicateOf } = await createJob(store, {
+    description: full.description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
+    hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: full.salary ?? undefined },
+    form_questions,
+  });
+  return { ok: true, jobId: job.id, duplicate: Boolean(duplicateOf), note: "" };
+}
+
 export async function saveDiscoveredJobAction(input: unknown): Promise<ActionResult> {
   try {
     const d = SaveDiscovered.parse(input);
-    const store = await getStore();
-    const prefs = await getPreferences(store);
-    if (d.source === "jooble") {
-      // These APIs only give a short snippet. Try the public job page for the full text
-      // (same SSRF-guarded fetcher as URL import); fall back to the snippet.
-      let description = d.snippet;
-      try {
-        const page = await fetchJobPage(d.url);
-        if (page.text.length > description.length + 200) description = page.text;
-      } catch { /* page may block bots or need a login: keep the snippet */ }
-      if (description.trim().length < 40) return { ok: false, error: "This listing has too little text to analyse. Open it and paste the full description instead." };
-      const { job, duplicateOf } = await createJob(store, {
-        description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
-        hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: d.salary ?? undefined },
-      });
-      const shortNote = description === d.snippet ? " Only a summary was available, so open the job page and paste the full description for a more accurate score." : "";
-      return ok(duplicateOf ? "Already saved." : `Saved and analysed.${shortNote}`, { redirectTo: `/jobs/${job.id}` });
-    }
-    const { jobs } = await searchAllSources(
-      { keywords: d.source === "remotive" ? d.title : "", greenhouseBoards: prefs.greenhouse_boards, leverCompanies: prefs.lever_companies },
-      [d.source],
-    );
-    const full = jobs.find((j) => j.external_id === d.external_id);
-    if (!full) return { ok: false, error: "This posting is no longer available from the source." };
-    const form_questions = d.source === "greenhouse" ? await greenhouseQuestions(d.external_id).catch(() => []) : [];
-    const { job, duplicateOf } = await createJob(store, {
-      description: full.description, source: d.source, source_url: d.url, external_id: d.external_id, posted_at: d.posted_at,
-      hints: { title: d.title, company: d.company, location: d.location, work_mode: d.work_mode as WorkMode, application_url: d.url, salary: full.salary ?? undefined },
-      form_questions,
-    });
-    return ok(duplicateOf ? "Already saved." : "Saved and analysed.", { redirectTo: `/jobs/${job.id}` });
+    const saved = await saveDiscovered(await getStore(), d);
+    if (!saved.ok) return { ok: false, error: saved.error };
+    return ok(saved.duplicate ? "Already saved." : `Saved and analysed.${saved.note ? ` ${saved.note}` : ""}`, { redirectTo: `/jobs/${saved.jobId}` });
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return fail(e);
+  }
+}
+
+/**
+ * One click from search results: save + analyse the job, then prepare the tailored CV,
+ * cover letter and draft answers. Nothing is submitted; the user reviews, approves and
+ * applies on the employer's site themselves.
+ */
+export async function getReadyToApplyFromSearchAction(input: unknown): Promise<ActionResult> {
+  try {
+    const d = SaveDiscovered.parse(input);
+    const store = await getStore();
+    const saved = await saveDiscovered(store, d);
+    if (!saved.ok) return { ok: false, error: saved.error };
+    const { applicationId, warning } = await getReadyToApply(store, saved.jobId);
+    return ok("Your tailored CV, cover letter and answers are ready. Review them, then apply on the job site.", {
+      redirectTo: `/applications/${applicationId}`,
+      warning: [saved.note, warning].filter(Boolean).join(" ") || undefined,
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: zodMsg(e) };
+    return fail(e);
+  }
+}
+
+/** Same as above for a job that is already saved. */
+export async function getReadyToApplyAction(jobId: string): Promise<ActionResult> {
+  try {
+    const { applicationId, warning } = await getReadyToApply(await getStore(), jobId);
+    return ok("Your tailored CV, cover letter and answers are ready. Review them, then apply on the job site.", { redirectTo: `/applications/${applicationId}`, warning });
+  } catch (e) {
     return fail(e);
   }
 }

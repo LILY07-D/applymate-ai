@@ -136,6 +136,7 @@ export function ApplicationReview({ app, answers, resumes, letters, autofillHref
             {!approved && !submitted && (
               <>
                 {pendingReview > 0 && <Alert variant="warning"><AlertTriangle /><span>{pendingReview} answer(s) need your review.</span></Alert>}
+                {jobUrl && <Button asChild className="w-full" variant="outline"><a href={jobUrl} target="_blank" rel="noopener noreferrer" data-testid="open-job-site"><ExternalLink /> Open the job site</a></Button>}
                 <Button className="w-full" variant="brand" disabled={pending || pendingReview > 0 || !resume} onClick={() => start(async () => handleResult(await approveApplicationAction(app.id), router))} data-testid="approve-application">
                   {pending ? <Loader2 className="animate-spin" /> : <Lock />} Approve application package
                 </Button>

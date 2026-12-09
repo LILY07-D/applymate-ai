@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2, Search, Bookmark, CheckCircle2 } from "lucide-react";
+import { ExternalLink, Loader2, Search, Bookmark, CheckCircle2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,7 @@ import { Alert } from "@/components/ui/alert";
 import { ScorePill } from "@/components/shared/score";
 import { EmptyState } from "@/components/shared/empty-state";
 import { handleResult } from "@/components/shared/action-button";
-import { saveDiscoveredJobAction, searchJobsAction, type DiscoveryResult } from "@/app/actions/jobs";
+import { getReadyToApplyFromSearchAction, saveDiscoveredJobAction, searchJobsAction, type DiscoveryResult } from "@/app/actions/jobs";
 import { timeAgo } from "@/lib/utils";
 import { externalSearchLinks } from "@/lib/jobs/search-defaults";
 
@@ -154,12 +154,20 @@ export function Discover({ boards, leverCompanies, feedsEnabled, keyed, suggesti
                   {r.already_saved_job_id ? (
                     <Button asChild size="sm" variant="outline"><Link href={`/jobs/${r.already_saved_job_id}`}><CheckCircle2 /> Saved</Link></Button>
                   ) : (
-                    <Button size="sm" variant="brand" disabled={saving === r.external_id} onClick={async () => {
-                      setSaving(r.external_id);
-                      const res = await saveDiscoveredJobAction({ source: r.source, external_id: r.external_id, url: r.url, title: r.title, company: r.company, location: r.location, work_mode: r.work_mode, posted_at: r.posted_at, keywords, snippet: r.description, salary: r.salary ?? null });
-                      setSaving(null);
-                      handleResult(res, router);
-                    }}>{saving === r.external_id ? <Loader2 className="animate-spin" /> : <Bookmark />} Save & analyse</Button>
+                    <>
+                      <Button size="sm" variant="brand" disabled={saving !== null} data-testid="ready-to-apply" title="Saves the job and prepares a tailored CV, cover letter and answers. You review and submit yourself." onClick={async () => {
+                        setSaving(`apply:${r.external_id}`);
+                        const res = await getReadyToApplyFromSearchAction({ source: r.source, external_id: r.external_id, url: r.url, title: r.title, company: r.company, location: r.location, work_mode: r.work_mode, posted_at: r.posted_at, keywords, snippet: r.description, salary: r.salary ?? null });
+                        setSaving(null);
+                        handleResult(res, router);
+                      }}>{saving === `apply:${r.external_id}` ? <Loader2 className="animate-spin" /> : <Send />} {saving === `apply:${r.external_id}` ? "Preparing…" : "Get ready to apply"}</Button>
+                      <Button size="sm" variant="outline" disabled={saving !== null} onClick={async () => {
+                        setSaving(r.external_id);
+                        const res = await saveDiscoveredJobAction({ source: r.source, external_id: r.external_id, url: r.url, title: r.title, company: r.company, location: r.location, work_mode: r.work_mode, posted_at: r.posted_at, keywords, snippet: r.description, salary: r.salary ?? null });
+                        setSaving(null);
+                        handleResult(res, router);
+                      }}>{saving === r.external_id ? <Loader2 className="animate-spin" /> : <Bookmark />} Save only</Button>
+                    </>
                   )}
                   <Button asChild size="sm" variant="ghost"><a href={r.url} target="_blank" rel="noopener noreferrer"><ExternalLink /> View</a></Button>
                 </div>

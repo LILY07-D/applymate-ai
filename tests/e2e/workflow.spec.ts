@@ -59,7 +59,7 @@ test("upload CV → analyse job → tailor → letter → review → approve →
   await page.getByTestId("generate-letter").click();
   await expect(page.getByTestId("letter-preview")).toContainText("Dear Hiring Manager");
 
-  await page.getByRole("button", { name: "Prepare application" }).click();
+  await page.getByTestId("get-ready-to-apply").click();
   await page.waitForURL(/\/applications\/[\w-]+$/);
   await expect(page.getByTestId("approve-application")).toBeDisabled();
 
@@ -92,6 +92,19 @@ test("upload CV → analyse job → tailor → letter → review → approve →
 
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Welcome back, Priya" })).toBeVisible();
+});
+
+test("one click: get ready to apply prepares CV, letter and answers", async ({ page }) => {
+  await page.goto("/find-jobs");
+  await page.getByLabel("Job description").fill(JD.replace("Senior Frontend Engineer", "Frontend Engineer II").replace("Orbit Payments", "Nova Labs") + "\nApply: https://jobs.example.com/nova/123");
+  await page.getByRole("button", { name: "Save & analyse job" }).click();
+  await page.waitForURL(/\/jobs\/[\w-]+$/);
+  await page.getByTestId("get-ready-to-apply").click();
+  await page.waitForURL(/\/applications\/[\w-]+$/);
+  await expect(page.getByText(/tailored CV, cover letter and answers are ready/)).toBeVisible();
+  await expect(page.getByTestId("approve-application")).toBeVisible();
+  await expect(page.getByLabel("CV version")).not.toHaveValue("");
+  await expect(page.getByLabel("Cover letter version")).not.toHaveValue("");
 });
 
 test("rejects unsupported files and shows helpful errors", async ({ page }) => {

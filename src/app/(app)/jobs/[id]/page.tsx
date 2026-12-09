@@ -10,8 +10,7 @@ import { DemoBadge, StatusBadge } from "@/components/shared/badges";
 import { getStore } from "@/lib/data";
 import { getMatch } from "@/lib/services/jobs";
 import { getProfile } from "@/lib/services/profile";
-import { deleteJobAction, reanalyseJobAction, rematchJobAction } from "@/app/actions/jobs";
-import { prepareApplicationAction } from "@/app/actions/applications";
+import { deleteJobAction, getReadyToApplyAction, reanalyseJobAction, rematchJobAction } from "@/app/actions/jobs";
 import { MatchPanel } from "./match-panel";
 import { JobDetails } from "./job-details";
 import { ResumePanel } from "./resume-panel";
@@ -53,7 +52,7 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           {app ? (
             <Button asChild size="sm" variant="brand"><Link href={`/applications/${app.id}`}><ClipboardCheck /> Open application</Link></Button>
           ) : (
-            <ActionButton size="sm" variant="brand" action={prepareApplicationAction.bind(null, id)} pendingText="Preparing…" disabled={!profile}><ClipboardCheck /> Prepare application</ActionButton>
+            <ActionButton size="sm" variant="brand" action={getReadyToApplyAction.bind(null, id)} pendingText="Preparing CV, letter and answers…" disabled={!profile} data-testid="get-ready-to-apply"><ClipboardCheck /> Get ready to apply</ActionButton>
           )}
         </div>
       </div>
