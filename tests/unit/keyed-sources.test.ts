@@ -100,3 +100,10 @@ describe("search diagnostics", () => {
     expect(searchSuggestions({ experience: [{ title: "Zoho Developer" } as never, { title: "zoho developer" } as never], technical_skills: ["Deluge", "Zoho CRM"] })).toEqual(["Zoho Developer", "Deluge", "Zoho CRM"]);
   });
 });
+
+describe("suggestions are clean search terms", () => {
+  it("drops bracketed details and stray brackets", async () => {
+    const { searchSuggestions } = await import("@/lib/jobs/search-defaults");
+    expect(searchSuggestions({ experience: [], technical_skills: ["Python (FastAPI", "Flask)", "SQL"] })).toEqual(["Python", "Flask", "SQL"]);
+  });
+});

@@ -41,7 +41,7 @@ export function searchSuggestions(profile: Pick<CandidateProfile, "experience" |
   const skills = (profile.technical_skills ?? []).slice(0, 4);
   const out: string[] = [];
   for (const t of [...titles, ...skills]) {
-    const v = t.replace(/\s+/g, " ").slice(0, 60);
+    const v = t.replace(/[([].*?([)\]]|$)/g, "").replace(/[()[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
     if (v && !out.some((o) => o.toLowerCase() === v.toLowerCase())) out.push(v);
     if (out.length >= max) break;
   }

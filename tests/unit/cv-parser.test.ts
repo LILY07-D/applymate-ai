@@ -74,3 +74,10 @@ describe("document text extraction", () => {
     expect(() => detectFileKind("cv.pdf", new Uint8Array(), 8)).toThrow(/empty/);
   });
 });
+
+import { splitOutsideParens } from "@/lib/ai/heuristics/cv";
+describe("skills splitting", () => {
+  it("keeps parenthesised groups together", () => {
+    expect(splitOutsideParens("Python (FastAPI, Flask), SQL, JavaScript").map((s) => s.trim())).toEqual(["Python (FastAPI, Flask)", "SQL", "JavaScript"]);
+  });
+});

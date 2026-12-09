@@ -66,7 +66,7 @@ export function splitSections(text: string) {
 
 function splitList(lines: string[]): string[] {
   return lines
-    .flatMap((l) => l.replace(BULLET_RE, "").split(/[,;|•●▪]|\s{2,}|\s\/\s/))
+    .flatMap((l) => splitOutsideParens(l.replace(BULLET_RE, "")))
     .map((s) => s.replace(/^[A-Za-z &]{2,30}:\s*/, "").replace(/[.]$/, "").trim())
     .filter((s) => s.length > 0 && s.length <= 40 && !/^(and|etc)$/i.test(s));
 }
@@ -303,4 +303,26 @@ export function heuristicParseCV(text: string): CandidateProfileData {
 
 function splitBullets(lines: string[]) {
   return nonEmpty(lines).map((l) => l.replace(BULLET_RE, "").trim()).filter((l) => l.length > 2);
+}
+
+/** Split a skills line on commas/bullets, but keep "Python (FastAPI, Flask)" together. */
+export function splitOutsideParens(line: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === "(" || ch === "[") depth++;
+    if ((ch === ")" || ch === "]") && depth > 0) depth--;
+    const twoSpaces = ch === " " && line[i + 1] === " ";
+    const slash = ch === "/" && line[i - 1] === " " && line[i + 1] === " ";
+    if (depth === 0 && (/[,;|•●▪]/.test(ch) || twoSpaces || slash)) {
+      out.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  out.push(cur);
+  return out;
 }
