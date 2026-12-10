@@ -135,9 +135,33 @@ describe("full application workflow (local mode, offline engine)", () => {
     const done = await m.apps.confirmSubmitted(m.store, appId, "ref #123");
     expect(done.status).toBe("applied");
     expect(done.submission_confirmation).toBe("ref #123");
+
+    // Follow-up reminder: due 10 days after applying (default), drafts only, at most two.
+    const fu = await import("@/lib/services/followups");
+    const { isFollowUpDue } = await import("@/lib/followups");
+    expect(new Date(done.follow_up_due_at!).getTime() - new Date(done.applied_at!).getTime()).toBe(10 * 86_400_000);
+    expect(isFollowUpDue(done)).toBe(false);
+    expect(isFollowUpDue(done, new Date(Date.now() + 11 * 86_400_000))).toBe(true);
+    const { followUp } = await fu.draftFollowUp(m.store, appId, "follow_up");
+    expect(followUp.method).toBe("template");
+    expect(followUp.body).toMatch(/^Subject: Following up/);
+    expect(followUp.body).toMatch(/Senior Frontend Engineer/);
+    expect(followUp.body).not.toMatch(/—/);
+    expect(followUp.sent_at).toBeNull();
+    const afterSend = await fu.markFollowUpSent(m.store, appId, followUp.id);
+    expect(afterSend.follow_ups?.[0].sent_at).toBeTruthy();
+    expect(new Date(afterSend.follow_up_due_at!).getTime()).toBeGreaterThan(Date.now() + 9 * 86_400_000);
+    const second = await fu.draftFollowUp(m.store, appId, "follow_up");
+    const afterSecond = await fu.markFollowUpSent(m.store, appId, second.followUp.id);
+    expect(afterSecond.follow_up_due_at).toBeNull();
+    await expect(fu.draftFollowUp(m.store, appId, "follow_up")).rejects.toThrow(/twice/);
+
     const iv = await m.apps.setStatus(m.store, appId, "interview", "Recruiter call", "2026-12-20T10:00:00.000Z");
     expect(iv.interview_at).toBe("2026-12-20T10:00:00.000Z");
-    expect(iv.status_history.map((h) => h.status)).toEqual(["matched", "ready_to_apply", "matched", "ready_to_apply", "applied", "interview"]);
+    expect(iv.status_history.map((h) => h.status)).toEqual(["matched", "ready_to_apply", "matched", "ready_to_apply", "applied", "applied", "applied", "interview"]);
+    expect(iv.follow_up_due_at).toBeNull();
+    const thanks = await fu.draftFollowUp(m.store, appId, "thank_you");
+    expect(thanks.followUp.body).toMatch(/Thank you/);
     const notes = await m.store.collection("notifications").list();
     expect(notes.some((n) => n.kind === "interview")).toBe(true);
     const rows = await m.apps.listApplications(m.store);

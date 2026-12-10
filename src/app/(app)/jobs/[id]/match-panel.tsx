@@ -1,10 +1,11 @@
-import { CheckCircle2, CircleAlert, CircleX, Info, Lightbulb, ThumbsUp, FolderGit2 } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, CircleAlert, CircleX, Info, Lightbulb, ThumbsUp, FolderGit2, ShieldAlert } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { ScoreRing } from "@/components/shared/score";
 import { MethodBadge, RecommendationBadge } from "@/components/shared/badges";
-import type { JobMatch } from "@/lib/types";
+import type { GateResult, JobMatch } from "@/lib/types";
 
 function List({ icon: Icon, title, items, tone }: { icon: React.ElementType; title: string; items: string[]; tone: string }) {
   if (!items.length) return null;
@@ -16,9 +17,45 @@ function List({ icon: Icon, title, items, tone }: { icon: React.ElementType; tit
   );
 }
 
+const VERDICT = {
+  pass: { label: "Pass", variant: "success" as const, icon: CheckCircle2, tone: "text-emerald-600" },
+  flag: { label: "Check this", variant: "warning" as const, icon: CircleAlert, tone: "text-amber-600" },
+  fail: { label: "Hard stop", variant: "danger" as const, icon: CircleX, tone: "text-red-600" },
+};
+
+function GatesCard({ gates }: { gates: GateResult[] }) {
+  const worst = gates.some((g) => g.verdict === "fail") ? "fail" : gates.some((g) => g.verdict === "flag") ? "flag" : "pass";
+  return (
+    <Card className={`lg:col-span-3 ${worst === "fail" ? "border-red-200 bg-red-50/40" : worst === "flag" ? "border-amber-200 bg-amber-50/40" : ""}`} data-testid="match-gates">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><ShieldAlert className={`size-4 ${VERDICT[worst].tone}`} />Before you apply: eligibility and language</CardTitle>
+        <CardDescription>
+          {worst === "fail" ? "This job fails a check that no score can make up for, so it's marked Skip. If you know something your profile doesn't, you can still go ahead."
+            : worst === "flag" ? "Something here needs your judgement before you spend time on the application."
+            : "Nothing in the posting rules you out."}
+          {" "}Set your work authorisation in <Link href="/settings#work-authorisation" className="underline">Settings</Link> and your languages on <Link href="/profile" className="underline">My Profile</Link>.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4 md:grid-cols-2">
+        {gates.map((g) => {
+          const v = VERDICT[g.verdict];
+          return (
+            <div key={g.key} className="space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold"><v.icon className={`size-4 ${v.tone}`} />{g.title} <Badge variant={v.variant}>{v.label}</Badge></div>
+              <p className="text-sm">{g.detail}</p>
+              {g.quotes.map((q, i) => <blockquote key={i} className="border-l-2 pl-2 text-xs italic text-muted-foreground">&ldquo;{q}&rdquo;</blockquote>)}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function MatchPanel({ match }: { match: JobMatch }) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {match.gates?.length ? <GatesCard gates={match.gates} /> : null}
       <Card className="lg:col-span-1">
         <CardContent className="flex flex-col items-center p-6 text-center">
           <ScoreRing score={match.score} size={120} />

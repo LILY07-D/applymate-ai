@@ -8,6 +8,7 @@ import { getStore } from "@/lib/data";
 import { listApplications } from "@/lib/services/applications";
 import { computeAnalytics } from "@/lib/services/analytics";
 import { Tracker, type TrackerRow } from "./tracker";
+import { isFollowUpDue } from "@/lib/followups";
 
 export const metadata = { title: "Applications" };
 
@@ -23,6 +24,7 @@ export default async function ApplicationsPage({ searchParams }: { searchParams:
   const rows: TrackerRow[] = apps.map((x) => ({
     id: x.id, company: x.job?.company ?? "", title: x.job?.title ?? "", score: x.score, applied_at: x.applied_at ?? null, resume_label: x.resume_label,
     letter_version: x.letter_version, url: x.application_url ?? x.job?.application_url ?? null, status: x.status, notes: x.notes, is_demo: x.is_demo, job_id: x.job_id, review_state: x.review_state,
+    follow_up_due: isFollowUpDue(x),
   }));
   const maxWeek = Math.max(1, ...a.weekly.map((w) => w.count));
   return (

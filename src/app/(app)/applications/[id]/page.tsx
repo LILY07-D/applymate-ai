@@ -13,6 +13,7 @@ import { buildExtensionPackage, packageJson } from "@/lib/extension-package";
 import { prepareApplicationAction } from "@/app/actions/applications";
 import { ApplicationReview } from "./review";
 import { StatusCard } from "./status-card";
+import { FollowUpCard } from "./follow-up-card";
 
 export const metadata = { title: "Application" };
 
@@ -56,7 +57,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       </div>
       <div className="grid gap-6 2xl:grid-cols-[1fr_340px]">
         <ApplicationReview app={app} answers={answers} resumes={resumes} letters={letters} autofillHref={autofill} jobUrl={app.application_url ?? job?.application_url ?? job?.source_url ?? null} />
-        <StatusCard app={app} />
+        <div className="space-y-6"><FollowUpCard app={app} /><StatusCard app={app} /></div>
       </div>
     </div>
   );

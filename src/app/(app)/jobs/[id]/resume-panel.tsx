@@ -14,12 +14,14 @@ import { TagInput } from "@/components/shared/tag-input";
 import { ResumePreview } from "@/components/shared/resume-preview";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MethodBadge } from "@/components/shared/badges";
+import { ReviewerCard, WritingCheckCard } from "@/components/shared/writing-check";
+import { resumeProse } from "@/lib/writing/rules";
 import { handleResult } from "@/components/shared/action-button";
 import { generateResumeAction, saveResumeAction } from "@/app/actions/documents";
 import type { TailoredResume, TailoredResumeContent } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
-export function ResumePanel({ jobId, versions, selectedId, hasProfile }: { jobId: string; versions: TailoredResume[]; selectedId?: string; hasProfile: boolean }) {
+export function ResumePanel({ jobId, versions, selectedId, hasProfile, posting = "" }: { jobId: string; versions: TailoredResume[]; selectedId?: string; hasProfile: boolean; posting?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const current = versions.find((v) => v.id === selectedId) ?? versions[0];
@@ -101,6 +103,8 @@ export function ResumePanel({ jobId, versions, selectedId, hasProfile }: { jobId
             {current.guard_warnings.length ? <ul className="list-disc space-y-1.5 pl-5 text-sm text-amber-800">{current.guard_warnings.map((n, i) => <li key={i}>{n}</li>)}</ul> : <p className="text-sm text-emerald-700">No unsupported skills, roles, dates or figures found.</p>}
           </CardContent>
         </Card>
+        <ReviewerCard notes={current.review_notes} method={current.method} />
+        <WritingCheckCard text={resumeProse(c)} posting={posting} />
       </div>
     </div>
   );

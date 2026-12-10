@@ -15,7 +15,9 @@ function supabaseCollection<K extends CollectionName>(sb: SupabaseClient, userId
     if (!error) return;
     const hint = /permission denied/i.test(error.message)
       ? " (The database setup is incomplete: run the latest supabase/migrations SQL file again in the Supabase SQL Editor.)"
-      : "";
+      : /column .* (does not exist|schema cache)|Could not find the .* column/i.test(error.message)
+        ? " (The database is missing a newer update: run every file in supabase/migrations, newest included, in the Supabase SQL Editor.)"
+        : "";
     throw new Error(`${name}.${op}: ${error.message}${hint}`);
   };
   return {

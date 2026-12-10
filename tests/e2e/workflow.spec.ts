@@ -50,11 +50,15 @@ test("upload CV → analyse job → tailor → letter → review → approve →
   await expect(page.getByRole("heading", { level: 1, name: "Senior Frontend Engineer" })).toBeVisible();
   await expect(page.getByText("How the score is calculated")).toBeVisible();
   await expect(page.getByText("not an employer's ATS score")).toBeVisible();
+  await expect(page.getByTestId("match-gates")).toContainText("Work eligibility");
+  await expect(page.getByTestId("match-gates")).toContainText("Language requirements");
 
   await page.getByRole("tab", { name: /Tailored CV/ }).click();
   await page.getByTestId("generate-cv").click();
   await expect(page.getByTestId("resume-preview")).toContainText("Priya Sharma");
   await expect(page.getByText("No unsupported skills, roles, dates or figures found.")).toBeVisible();
+  await expect(page.getByTestId("reviewer-pass")).toContainText("runs when Claude AI is turned on");
+  await expect(page.getByTestId("writing-check")).toBeVisible();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("download-cv-pdf").click()]);
   expect(download.suggestedFilename()).toMatch(/\.pdf$/);
 
@@ -102,6 +106,15 @@ test("upload CV → analyse job → tailor → letter → review → approve →
   await page.getByLabel(/I confirm I submitted/).check();
   await markBtn.click();
   await expect(page.getByText(/Submitted by you on/)).toBeVisible();
+
+  // Follow-up: drafted from what was sent, never sent by ApplyMate.
+  await expect(page.getByText(/Next reminder:/)).toBeVisible();
+  await page.getByTestId("draft-follow-up").click();
+  await expect(page.getByTestId("followup-draft-follow_up").getByRole("textbox")).toHaveValue(/Following up on my application for Senior Frontend Engineer/);
+  if (process.env.E2E_SCREENSHOTS) await page.screenshot({ path: `${process.env.E2E_SCREENSHOTS}/application.png`, fullPage: true });
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "I sent it" }).click();
+  await expect(page.getByText(/Follow-up sent/)).toBeVisible();
 
   await page.goto("/applications");
   await expect(page.getByRole("cell", { name: "Orbit Payments", exact: true })).toBeVisible();

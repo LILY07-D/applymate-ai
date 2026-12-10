@@ -16,6 +16,7 @@ import { cn, formatDate } from "@/lib/utils";
 export interface TrackerRow {
   id: string; company: string; title: string; score: number | null; applied_at: string | null; resume_label: string | null; letter_version: number | null;
   url: string | null; status: ApplicationStatus; notes: string; is_demo?: boolean; job_id: string; review_state: string;
+  follow_up_due?: boolean;
 }
 
 export function Tracker({ rows, initialStatus }: { rows: TrackerRow[]; initialStatus: string }) {
@@ -54,7 +55,7 @@ export function Tracker({ rows, initialStatus }: { rows: TrackerRow[]; initialSt
             {list.map((r) => (
               <TableRow key={r.id}>
                 <TableCell className="font-medium">{r.company || "—"} <DemoBadge show={r.is_demo} /></TableCell>
-                <TableCell><Link className="hover:underline" href={`/applications/${r.id}`}>{r.title || "Untitled"}</Link>{r.review_state === "approved" && !r.applied_at && <div className="text-[11px] text-violet-700">Approved · awaiting your submission</div>}</TableCell>
+                <TableCell><Link className="hover:underline" href={`/applications/${r.id}`}>{r.title || "Untitled"}</Link>{r.review_state === "approved" && !r.applied_at && <div className="text-[11px] text-violet-700">Approved · awaiting your submission</div>}{r.follow_up_due && <Link href={`/applications/${r.id}#follow-up`} className="block text-[11px] font-medium text-amber-700 hover:underline">Follow-up due</Link>}</TableCell>
                 <TableCell><ScorePill score={r.score} /></TableCell>
                 <TableCell className="text-sm text-muted-foreground whitespace-nowrap">{formatDate(r.applied_at)}</TableCell>
                 <TableCell className="hidden lg:table-cell max-w-48 truncate text-sm text-muted-foreground">{r.resume_label ?? "—"}</TableCell>

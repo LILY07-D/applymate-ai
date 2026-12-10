@@ -16,6 +16,9 @@ export const DEFAULT_PREFERENCES: Omit<JobPreferences, "id" | "user_id" | "creat
   share_contact_details_with_ai: false,
   greenhouse_boards: [],
   lever_companies: [],
+  citizen_countries: [],
+  work_permit_countries: [],
+  follow_up_days: 10,
 };
 
 export async function getPreferences(store: UserStore): Promise<JobPreferences> {

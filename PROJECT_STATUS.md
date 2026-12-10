@@ -69,4 +69,8 @@ No paid service is subscribed to automatically. No keys are committed.
 1. Add your `ANTHROPIC_API_KEY` and try a real CV and job to compare AI and offline results.
 2. Add companies you like under Settings → Job sources (Greenhouse or Lever board names).
 3. Optional: set up Supabase if you want sign-in and cloud storage, or plan to deploy (for example on Vercel's free tier).
-4. Possible future work: a "delete all my data" button, follow-up dates with reminders, and a browser extension for richer form filling.
+4. Possible future work: a "delete all my data" button, an ATS text check on the exported PDF, a mock-interview mode and a skill-gap learning plan.
+
+## 2026-12-10 update
+
+Added eligibility and language gates, writing-style and echo-trap rules with a live writing check, a second-pass AI reviewer for CVs and letters, and follow-up reminders with drafted follow-ups and thank-you notes. Supabase users must run `supabase/migrations/20261210000000_gates_reviewer_followups.sql`. The reviewer and AI follow-ups have not been run against the live Claude API from here (no key); they fall back to the first draft or a template on any error.

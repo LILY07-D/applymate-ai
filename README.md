@@ -87,6 +87,15 @@ It is **not** an "ATS score". It is a transparent weighted score you can check:
 
 The job page explains every part and lists matched and missing skills.
 
+### Checks before and after writing
+
+- **Eligibility and language checks.** Every match checks the posting for citizenship, permanent-residency or security-clearance requirements and "no visa sponsorship" statements, against the countries you set in Settings → Work authorisation. It also checks languages the role requires against the languages on your profile. A clear mismatch is a **Hard stop** (marked Skip, with the posting's sentence quoted); anything uncertain is flagged for you to judge.
+- **Writing rules.** CVs, letters, answers and follow-ups follow writing rules: no cliches, no em-dashes, no hedging, and no sentences copied from the posting (keywords are kept, copied sentences are not). A live **Writing check** shows anything that slipped through.
+- **Reviewer pass.** With Claude AI on, a second AI that didn't write the draft reviews each CV and cover letter against the job and your profile, and the draft is revised before you see it. Its notes are shown next to the document.
+- **Follow-up reminders.** When you mark an application as applied, ApplyMate reminds you to follow up after 10 days without a reply (change it in Settings), drafts the message from what you already sent, and offers a thank-you note at the interview stage. Drafts only; at most two follow-ups per application.
+
+These are adapted from the MIT-licensed [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) project. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ### Honesty rules built in
 
 - A tailored CV can only reorder, emphasise and rephrase what is already in your profile. A safety check removes any skill, employer or qualification that isn't in your profile, and shows you what it removed.
