@@ -136,6 +136,18 @@ export interface MatchBreakdownItem {
 
 export type Recommendation = "strong_apply" | "apply" | "consider" | "skip";
 
+export type GateVerdict = "pass" | "flag" | "fail";
+
+/** A pre-score check (work eligibility, language) that can rule a job out regardless of score. */
+export interface GateResult {
+  key: "eligibility" | "language";
+  title: string;
+  verdict: GateVerdict;
+  detail: string;
+  /** sentences quoted verbatim from the posting */
+  quotes: string[];
+}
+
 export interface JobMatch extends BaseRecord {
   job_id: ID;
   profile_id: ID;
@@ -151,6 +163,8 @@ export interface JobMatch extends BaseRecord {
   recommendation: Recommendation;
   summary: string;
   narrative_method: "ai" | "heuristic";
+  /** eligibility and language gates; missing on matches calculated before gates existed */
+  gates?: GateResult[];
 }
 
 /* ---------------- Tailored documents ---------------- */
@@ -178,6 +192,8 @@ export interface TailoredResume extends BaseRecord {
   /** items removed by the factual-accuracy guard (e.g. a skill not in the profile) */
   guard_warnings: string[];
   method: "ai" | "heuristic";
+  /** what the second-pass AI reviewer asked to change before the final version */
+  review_notes?: string[];
 }
 
 export interface CoverLetter extends BaseRecord {
@@ -187,6 +203,8 @@ export interface CoverLetter extends BaseRecord {
   tone: "professional" | "warm" | "concise";
   body: string;
   method: "ai" | "template";
+  /** what the second-pass AI reviewer asked to change before the final version */
+  review_notes?: string[];
 }
 
 /* ---------------- Applications ---------------- */
@@ -246,6 +264,20 @@ export interface Application extends BaseRecord {
   notes: string;
   interview_at?: string | null;
   status_history: { status: ApplicationStatus; at: string; note?: string }[];
+  /** when to nudge you to follow up; null when no reminder is pending */
+  follow_up_due_at?: string | null;
+  /** drafted follow-ups and thank-you notes. ApplyMate never sends them. */
+  follow_ups?: FollowUp[];
+}
+
+export interface FollowUp {
+  id: string;
+  kind: "follow_up" | "thank_you";
+  body: string;
+  method: "ai" | "template";
+  created_at: string;
+  /** set when you confirm you sent it yourself */
+  sent_at: string | null;
 }
 
 /* ---------------- Settings / notifications / activity ---------------- */
@@ -264,6 +296,12 @@ export interface JobPreferences extends BaseRecord {
   share_contact_details_with_ai: boolean;
   greenhouse_boards: string[];
   lever_companies: string[];
+  /** countries where you are a citizen or permanent resident */
+  citizen_countries: string[];
+  /** countries where you already hold a work permit (no sponsorship needed) */
+  work_permit_countries: string[];
+  /** days without a reply before ApplyMate suggests a follow-up */
+  follow_up_days: number;
 }
 
 export interface Notification extends BaseRecord {

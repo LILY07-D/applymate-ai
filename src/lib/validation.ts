@@ -29,6 +29,8 @@ export const PreferencesInput = z.object({
   share_contact_details_with_ai: z.boolean().default(false),
   greenhouse_boards: z.array(z.string().trim().regex(/^[a-z0-9-]{1,60}$/i, "Board tokens may contain letters, digits and dashes")).max(30).default([]),
   lever_companies: z.array(z.string().trim().regex(/^[a-z0-9-]{1,60}$/i, "Company handles may contain letters, digits and dashes")).max(30).default([]),
+  citizen_countries: list(20, 60), work_permit_countries: list(20, 60),
+  follow_up_days: z.coerce.number().int().min(3).max(60).default(10),
 });
 
 export const JobInput = z.object({

@@ -9,12 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect } from "@/components/ui/select";
 import { EmptyState } from "@/components/shared/empty-state";
 import { MethodBadge } from "@/components/shared/badges";
+import { ReviewerCard, WritingCheckCard } from "@/components/shared/writing-check";
 import { handleResult } from "@/components/shared/action-button";
 import { generateLetterAction, saveLetterAction } from "@/app/actions/documents";
 import type { CoverLetter } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
-export function LetterPanel({ jobId, versions, selectedId, hasProfile }: { jobId: string; versions: CoverLetter[]; selectedId?: string; hasProfile: boolean }) {
+export function LetterPanel({ jobId, versions, selectedId, hasProfile, posting = "" }: { jobId: string; versions: CoverLetter[]; selectedId?: string; hasProfile: boolean; posting?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const current = versions.find((v) => v.id === selectedId) ?? versions[0];
@@ -73,6 +74,10 @@ export function LetterPanel({ jobId, versions, selectedId, hasProfile }: { jobId
             <div className="doc-preview mx-auto max-w-[620px] whitespace-pre-wrap text-[15px] leading-7 text-[#0f1b3d]" data-testid="letter-preview">{body}</div>
           </CardContent>
         </Card>
+      </div>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <ReviewerCard notes={current.review_notes} method={current.method} />
+        <WritingCheckCard text={body} posting={posting} />
       </div>
     </div>
   );

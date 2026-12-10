@@ -110,6 +110,8 @@ Jooble returns only a short summary of each job. When you save one, ApplyMate tr
 
 When an update adds a file to `supabase/migrations/`, open it on GitHub, copy it, and run it in the Supabase **SQL Editor**. Every file is safe to run more than once.
 
+Latest: `supabase/migrations/20261210000000_gates_reviewer_followups.sql` (eligibility and language checks, reviewer notes, follow-up reminders). Run it before using the new version, otherwise saving matches and applications fails with a "missing column" message.
+
 ## Later changes
 Every time new code is pushed to GitHub's `main` branch, Vercel redeploys automatically.
 

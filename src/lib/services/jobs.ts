@@ -145,7 +145,7 @@ export async function computeMatch(store: UserStore, jobId: string, opts: { narr
   let narrative_method: "ai" | "heuristic" = "heuristic";
   if (opts.narrative !== false && isAIConfigured()) {
     const n = await withFallback(
-      () => aiMatchNarrative(profileForAI(profile, false), job, { score: result.score, breakdown: result.breakdown, matched: result.matched_skills, missing: result.missing_required_skills }),
+      () => aiMatchNarrative(profileForAI(profile, false), job, { score: result.score, breakdown: result.breakdown, matched: result.matched_skills, missing: result.missing_required_skills, gates: result.gates }),
       () => null,
     );
     if (n.value) {
@@ -154,13 +154,17 @@ export async function computeMatch(store: UserStore, jobId: string, opts: { narr
       result.strengths = n.value.strengths.length ? n.value.strengths : result.strengths;
       result.concerns = n.value.concerns.length ? n.value.concerns : result.concerns;
       result.reasons_to_apply = n.value.reasons_to_apply.length ? n.value.reasons_to_apply : result.reasons_to_apply;
+      // Gate outcomes are deterministic and must stay visible whatever the narrative says.
+      const gateConcerns = result.gates.filter((g) => g.verdict !== "pass").map((g) => `${g.title}: ${g.detail}`);
+      result.concerns = [...gateConcerns, ...result.concerns.filter((c) => !gateConcerns.includes(c))];
+      if (result.gates.some((g) => g.verdict === "fail")) result.summary = `Hard stop: this job fails a work-eligibility or language check, so it's marked Skip. ${result.summary}`;
     }
   }
   const matches = store.collection("job_matches");
   const existing = await matches.findOne({ job_id: jobId });
   const data = { ...result, job_id: jobId, profile_id: profile.id, narrative_method, is_demo: job.is_demo ?? false };
   const saved = existing ? await matches.update(existing.id, data) : await matches.insert(data);
-  if (!existing && result.score >= (prefs.strong_match_threshold ?? 75)) {
+  if (!existing && result.score >= (prefs.strong_match_threshold ?? 75) && result.recommendation !== "skip") {
     await notify(store, { kind: "match", title: `Strong match: ${job.title}`, body: `${job.company || "A company"} — ${result.score}/100`, link: `/jobs/${job.id}`, is_demo: job.is_demo ?? false });
   }
   return saved;

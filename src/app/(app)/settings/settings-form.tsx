@@ -57,6 +57,28 @@ export function SettingsForm({ initial }: { initial: Prefs }) {
         </CardContent>
       </Card>
 
+      <Card id="work-authorisation">
+        <CardHeader>
+          <CardTitle>Work authorisation and languages</CardTitle>
+          <CardDescription>Used by the eligibility check on every job. A posting that requires citizenship, a security clearance or no visa sponsorship is marked as a hard stop when these lists say you can&apos;t meet it. Languages are checked against the Languages on My Profile.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5 md:grid-cols-2">
+          <div className="space-y-1.5"><Label htmlFor="citizen">Citizen or permanent resident of</Label><TagInput id="citizen" value={p.citizen_countries} onChange={(v) => set("citizen_countries", v)} placeholder="e.g. India" /></div>
+          <div className="space-y-1.5"><Label htmlFor="permit">Already allowed to work in (no sponsorship needed)</Label><TagInput id="permit" value={p.work_permit_countries} onChange={(v) => set("work_permit_countries", v)} placeholder="e.g. United Arab Emirates" /></div>
+          <p className="text-xs text-muted-foreground md:col-span-2">Anywhere not listed is treated as needing visa sponsorship. Leave both empty to skip this check: postings with such requirements are then flagged for you to judge, not ruled out.</p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Follow-up reminders</CardTitle>
+          <CardDescription>After you mark an application as applied, ApplyMate reminds you to follow up if you haven&apos;t heard back. At most two follow-ups per application. Messages are drafts; you send them yourself.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5 md:grid-cols-2">
+          <div className="space-y-1.5"><Label htmlFor="fud">Days without a reply before reminding</Label><Input id="fud" type="number" min={3} max={60} value={p.follow_up_days} onChange={(e) => set("follow_up_days", Number(e.target.value) || 10)} /></div>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Job sources</CardTitle>

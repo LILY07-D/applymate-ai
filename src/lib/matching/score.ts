@@ -6,7 +6,9 @@
  * is NOT an employer's ATS score.
  */
 import type { CandidateProfileData, JobAnalysis, JobPreferences, MatchBreakdownItem, Recommendation } from "@/lib/types";
+import type { GateResult } from "@/lib/types";
 import { canonicalSkill, findSkillsInText, normaliseKey, sameSkill, uniqueSkills } from "@/lib/ai/heuristics/skills";
+import { runGates, worstVerdict } from "./gates";
 
 export const WEIGHTS = { skills: 0.4, experience: 0.25, education: 0.1, projects: 0.1, preferences: 0.15 } as const;
 
@@ -22,6 +24,7 @@ export interface MatchResult {
   relevant_projects: string[];
   recommendation: Recommendation;
   summary: string;
+  gates: GateResult[];
 }
 
 /** Skills the candidate can evidence: listed skills + project tech + skills named in experience bullets. */
@@ -224,8 +227,14 @@ export function scoreMatch(profile: CandidateProfileData, job: JobAnalysis & { d
   let recommendation: Recommendation = score >= 75 ? "strong_apply" : score >= 60 ? "apply" : score >= 40 ? "consider" : "skip";
   if (recommendation === "strong_apply" && missingReq.length > 2) recommendation = "apply";
 
+  /* ---- Gates: eligibility and language can rule a job out whatever the score ---- */
+  const gates = runGates({ description: job.description ?? "", location: job.location, work_mode: job.work_mode }, profile, prefs);
+  const gateVerdict = worstVerdict(gates);
+  for (const g of gates.filter((x) => x.verdict !== "pass").reverse()) concerns.unshift(`${g.title}: ${g.detail}`);
+  if (gateVerdict === "fail") recommendation = "skip";
+
   const recText = { strong_apply: "Strong match — apply", apply: "Good match — worth applying", consider: "Partial match — consider carefully", skip: "Weak match — probably skip" }[recommendation];
-  const summary = `${recText}. Score ${score}/100 from skills (${skillsScore}), experience (${experienceScore}), education (${educationScore}), projects (${projectsScore}) and preferences (${prefScore}).`;
+  const summary = `${gateVerdict === "fail" ? "Hard stop: this job fails a work-eligibility or language check (see below), so it's marked Skip. " : ""}${recText}. Score ${score}/100 from skills (${skillsScore}), experience (${experienceScore}), education (${educationScore}), projects (${projectsScore}) and preferences (${prefScore}).`;
 
   return {
     score,
@@ -239,6 +248,7 @@ export function scoreMatch(profile: CandidateProfileData, job: JobAnalysis & { d
     relevant_projects: relevantProjects.map((p) => p.name),
     recommendation,
     summary,
+    gates,
   };
 }
 

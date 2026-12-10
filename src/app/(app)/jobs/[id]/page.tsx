@@ -80,8 +80,8 @@ export default async function JobPage({ params, searchParams }: { params: Promis
           )}
         </TabsContent>
         <TabsContent value="details"><JobDetails job={job} /></TabsContent>
-        <TabsContent value="cv"><ResumePanel jobId={id} versions={resumes} selectedId={tab === "cv" ? v : undefined} hasProfile={!!profile} /></TabsContent>
-        <TabsContent value="letter"><LetterPanel jobId={id} versions={letters} selectedId={tab === "letter" ? v : undefined} hasProfile={!!profile} /></TabsContent>
+        <TabsContent value="cv"><ResumePanel jobId={id} versions={resumes} selectedId={tab === "cv" ? v : undefined} hasProfile={!!profile} posting={job.description} /></TabsContent>
+        <TabsContent value="letter"><LetterPanel jobId={id} versions={letters} selectedId={tab === "letter" ? v : undefined} hasProfile={!!profile} posting={job.description} /></TabsContent>
       </Tabs>
     </div>
   );

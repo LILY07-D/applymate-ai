@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Briefcase, CalendarCheck, FileUp, ScanSearch, Search, Send, Sparkles, Star, Wand2, Activity as ActivityIcon, FlaskConical } from "lucide-react";
+import { ArrowRight, BellRing, Briefcase, CalendarCheck, FileUp, ScanSearch, Search, Send, Sparkles, Star, Wand2, Activity as ActivityIcon, FlaskConical } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { getProfile, profileCompleteness } from "@/lib/services/profile";
 import { getPreferences } from "@/lib/services/preferences";
 import { listJobsWithMatches } from "@/lib/services/jobs";
 import { hasDemoData } from "@/lib/services/demo";
+import { listDueFollowUps } from "@/lib/services/followups";
 import { loadDemoAction, clearDemoAction } from "@/app/actions/demo";
 import { APPLICATION_STATUSES, STATUS_LABELS } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
@@ -21,8 +22,8 @@ export const metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const store = await getStore();
-  const [profile, prefs, jobs, apps, activities, demo] = await Promise.all([
-    getProfile(store), getPreferences(store), listJobsWithMatches(store), store.collection("applications").list(), store.collection("activities").list({ limit: 8 }), hasDemoData(store),
+  const [profile, prefs, jobs, apps, activities, demo, dueFollowUps] = await Promise.all([
+    getProfile(store), getPreferences(store), listJobsWithMatches(store), store.collection("applications").list(), store.collection("activities").list({ limit: 8 }), hasDemoData(store), listDueFollowUps(store),
   ]);
   const completeness = profileCompleteness(profile);
   const strong = jobs.filter((j) => (j.match?.score ?? 0) >= prefs.strong_match_threshold);
@@ -82,6 +83,26 @@ export default async function DashboardPage() {
           </Link>
         ))}
       </div>
+
+      {dueFollowUps.length > 0 && (
+        <Card className="mt-6 border-amber-200 bg-amber-50/40" data-testid="due-follow-ups">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><BellRing className="size-4 text-amber-600" />Time to follow up</CardTitle>
+            <CardDescription>No reply yet on {dueFollowUps.length} application{dueFollowUps.length === 1 ? "" : "s"}. ApplyMate drafts the message; you send it.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y">
+              {dueFollowUps.slice(0, 6).map((d) => (
+                <li key={d.app.id} className="flex items-center gap-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1 truncate"><span className="font-medium">{d.title}</span>{d.company ? <span className="text-muted-foreground"> · {d.company}</span> : null}</div>
+                  <span className="shrink-0 text-xs text-muted-foreground">applied {d.days_since_applied ?? "?"} days ago</span>
+                  <Button asChild size="sm" variant="outline"><Link href={`/applications/${d.app.id}#follow-up`}>Draft follow-up</Link></Button>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">

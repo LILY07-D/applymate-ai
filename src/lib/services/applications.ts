@@ -8,6 +8,7 @@ import { getProfile } from "./profile";
 import { getPreferences } from "./preferences";
 import { getMatch } from "./jobs";
 import { logActivity, notify } from "./activity";
+import { addDays, MAX_FOLLOW_UPS, sentFollowUps } from "@/lib/followups";
 
 export const COMMON_SCREENING_QUESTIONS = [
   "Why are you interested in this role?",
@@ -162,9 +163,11 @@ export async function confirmSubmitted(store: UserStore, id: string, confirmatio
   if (!app) throw new Error("Application not found");
   if (app.review_state !== "approved") throw new Error("Approve the application package before marking it as submitted.");
   const now = new Date().toISOString();
+  const prefs = await getPreferences(store);
   const updated = await store.collection("applications").update(id, {
     status: "applied",
     applied_at: now,
+    follow_up_due_at: addDays(now, prefs.follow_up_days || 10),
     submission_confirmation: confirmation.trim().slice(0, 500) || "Confirmed by you",
     status_history: [...app.status_history, { status: "applied", at: now, note: "You confirmed you submitted it" }],
   });
@@ -186,10 +189,17 @@ export async function setStatus(store: UserStore, id: string, status: Applicatio
     patch.submission_confirmation = app.submission_confirmation ?? "Marked as applied manually";
   }
   if (status === "interview" && interviewAt !== undefined) patch.interview_at = interviewAt;
+  // Follow-up reminders only make sense while you're waiting for a first reply.
+  if (status === "applied") {
+    if (!app.follow_up_due_at && sentFollowUps(app) < MAX_FOLLOW_UPS) {
+      const prefs = await getPreferences(store);
+      patch.follow_up_due_at = addDays(app.applied_at ?? now, prefs.follow_up_days || 10);
+    }
+  } else if (app.follow_up_due_at) patch.follow_up_due_at = null;
   const updated = await store.collection("applications").update(id, patch);
   const job = await store.collection("jobs").get(app.job_id);
   await logActivity(store, "status", `${job?.title ?? "Application"} moved to ${STATUS_LABELS[status]}`, `/applications/${id}`);
-  if (status === "interview") await notify(store, { kind: "interview", title: `Interview stage: ${job?.title ?? ""}`, body: "Open Interview Preparation to get ready.", link: `/interview-prep?job=${app.job_id}` });
+  if (status === "interview") await notify(store, { kind: "interview", title: `Interview stage: ${job?.title ?? ""}`, body: "Open Interview Preparation to get ready. After the interview, ApplyMate can draft a thank-you note on the application page.", link: `/interview-prep?job=${app.job_id}` });
   return updated;
 }
 
